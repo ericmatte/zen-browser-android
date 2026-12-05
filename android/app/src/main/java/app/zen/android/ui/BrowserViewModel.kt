@@ -3,6 +3,12 @@ package app.zen.android.ui
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import app.zen.android.browser.PageSnapshot
+import app.zen.android.browser.OpenTabMatch
+import app.zen.android.browser.TabCleanupRule
+import app.zen.android.browser.UndoClose
+import app.zen.android.browser.FindScroll
+import org.mozilla.geckoview.PanZoomController
+import org.mozilla.geckoview.ScreenLength
 import kotlinx.coroutines.flow.asStateFlow
 import android.os.Build
 import android.provider.MediaStore
@@ -96,6 +102,9 @@ const val MAX_ESSENTIALS = 12
 
 private fun isLocalOnly(tabId: String) =
     tabId == SCRATCH_TAB || tabId == LOGIN_TAB || tabId.endsWith(GLANCE_TAB) || isPrivateTab(tabId) || tabId.startsWith(ESSENTIAL_PREFIX)
+
+/** [tabs] pairs each closed tab with its index in the temporary list before the close. */
+data class ClosedTabs(val action: String, val tabs: List<Pair<Int, TabItem>>, val wasActive: String?)
 
 sealed interface Suggestion {
     data class OpenTab(val tab: TabItem) : Suggestion
@@ -260,8 +269,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     private val home get() = settings.state.value.searchEngine.home
 
     private val openedHere = settings.string("openedHere")?.split(',')?.filter { it.isNotEmpty() }?.toMutableSet() ?: mutableSetOf()
-    private val lastSeen = mutableMapOf<String, Long>()
-    private val startedAt = System.currentTimeMillis()
+    // Kept across launches: the phone is rarely left running overnight, so a clock that restarts with the app never expires a tab.
+    private val lastSeen = TabCleanupRule.decode(settings.string("lastSeen"))
 
     init {
         applyThemeMode(settings.state.value.themeMode)
@@ -280,8 +289,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
                 privateRequested -> startPrivateBrowsing()
                 link != null -> openIncoming(link)
                 else -> {
-                    val last = EmptySelection.atLaunch(recentIds.toList(), localTabs.value.map { it.id })
-                    val tab = last?.let { id -> localTabs.value.firstOrNull { it.id == id } }
+                    val tab = EmptySelection.atLaunch(recentIds.toList(), openTabIds(), localTabs.value.map { it.id })?.let(::openTab)
                     if (tab != null) {
                         withContext(Dispatchers.IO) { snapshots.load(tab.id) }?.let { launchSnapshot = tab.id to it.asImageBitmap() }
                         selectTab(tab)
@@ -293,18 +301,31 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
             }
             startSyncLoop()
             while (isActive) {
-                delay(10 * 60_000)
                 cleanUpIdleTabs()
+                delay(10 * 60_000)
             }
         }
     }
 
     private fun cleanUpIdleTabs() {
-        val hours = settings.state.value.tabCleanup.hours ?: return
+        val choice = settings.state.value.tabCleanup
+        if (!choice.enabled) return
+        val now = System.currentTimeMillis()
         val ids = localTabs.value.map { it.id }
-        val expired = app.zen.android.browser.TabCleanupRule.expired(ids, ids.toSet(), lastSeen, activeTab, System.currentTimeMillis(), hours * 3_600_000, startedAt)
+        lastSeen.keys.retainAll(ids.toSet())
+        ids.forEach { lastSeen.putIfAbsent(it, now) }
+        val expired = TabCleanupRule.expired(ids, ids.toSet(), lastSeen, activeTab, TabCleanupRule.cutoff(now, choice.hours))
         closeTabs(expired)
+        saveLastSeen()
     }
+
+    private fun markSeen(vararg ids: String) {
+        val now = System.currentTimeMillis()
+        ids.filter { it != NO_TAB && !isPrivateTab(it) }.forEach { lastSeen[it] = now }
+        saveLastSeen()
+    }
+
+    private fun saveLastSeen() = settings.putString("lastSeen", TabCleanupRule.encode(lastSeen))
 
     /** Once: temporary tabs earlier versions synced stay on desktop, and the phone keeps its own copies. */
     private fun migrateTemporaryTabs() {
@@ -381,9 +402,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
 
     fun selectTab(tabId: String, tabUrl: String) {
         if (launchSnapshot?.first != tabId) launchSnapshot = null
-        val now = System.currentTimeMillis()
-        lastSeen[activeTab] = now
-        lastSeen[tabId] = now
+        markSeen(activeTab, tabId)
         val s = sessions.obtain(tabId, urls[tabId] ?: tabUrl)
         sessions.setActive(tabId)
         activeTab = tabId
@@ -413,7 +432,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     val hasPage get() = activeTab != NO_TAB
 
     private fun showNothing() {
-        lastSeen[activeTab] = System.currentTimeMillis()
+        markSeen(activeTab)
         sessions.setActive(NO_TAB)
         activeTab = NO_TAB
         session = null
@@ -426,6 +445,30 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         chromeVisible = true
         endFind()
     }
+
+    private fun openTabs(): List<TabItem> = allSpaces().flatMap { it.tabs } + essentials.value
+
+    /** Tabs of the current mode the search can switch to, with their live address and title. */
+    private fun switchableTabs(): List<TabItem> {
+        if (!settings.state.value.openTabsInSuggestions) return emptyList()
+        val candidates = if (privateMode) privateTabs.toList() else openTabs()
+        return candidates
+            .filter { it.id != activeTab }
+            .distinctBy { it.id }
+            .map { it.copy(url = urls[it.id] ?: it.url, title = titles[it.id] ?: it.title) }
+    }
+
+    private fun switchTo(input: String): Boolean {
+        val tab = OpenTabMatch.find(input, switchableTabs()) ?: return false
+        clearSuggestions()
+        launcherOpen = false
+        selectTab(tab)
+        return true
+    }
+
+    private fun openTabIds(): Set<String> = openTabs().mapTo(mutableSetOf()) { it.id }
+
+    private fun openTab(id: String): TabItem? = openTabs().firstOrNull { it.id == id }
 
     private fun knownTab(id: String): TabItem? =
         privateTabs.firstOrNull { it.id == id } ?: localTabs.value.firstOrNull { it.id == id } ?: repository.view.value.tab(id)
@@ -488,9 +531,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     }
 
     fun onAppReturned() {
+        if (ready) cleanUpIdleTabs()
         if (!ready || !launcherOpen) return
-        val id = EmptySelection.onReturn(launcherFromBack, privateMode, recentIds.toList(), localTabs.value.map { it.id }) ?: return
-        val tab = localTabs.value.firstOrNull { it.id == id } ?: return
+        val id = EmptySelection.onReturn(launcherFromBack, privateMode, recentIds.toList(), openTabIds(), localTabs.value.map { it.id }) ?: return
+        val tab = openTab(id) ?: return
         clearSuggestions()
         launcherOpen = false
         launcherFromBack = false
@@ -520,6 +564,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     /** Text typed in the launcher opens in a new tab of the current space, like desktop's new-tab search. */
     fun launch(input: String) {
         if (input.isBlank()) return closeLauncher()
+        if (switchTo(input)) return
         rememberSearch(input)
         clearSuggestions()
         launcherOpen = false
@@ -557,6 +602,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     }
 
     fun navigate(input: String) {
+        if (switchTo(input)) return
         val target = UrlInput.resolve(input, settings.state.value.searchEngine)
         rememberSearch(input)
         if (!hasPage) return newTab(target)
@@ -564,7 +610,6 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         suggestions = emptyList()
     }
 
-    /** Pull-to-refresh: always reloads, even while a load is still running. */
     /** True for a short while after a reload: the bar swaps the favicon for a spinner even when the icon is known. */
     var reloading by mutableStateOf(false)
         private set
@@ -580,14 +625,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         }
     }
 
+    /** Pull-to-refresh: always reloads, even while a load is still running. */
     fun refresh() = startReload()
 
     fun reload() {
         if (!loading) return startReload()
-        session?.stop()
-        loadingTabs.remove(activeTab)
-        loading = false
-        progress = 100
+        sessions.stop(activeTab)
     }
 
     fun goForward() = session?.goForward()
@@ -684,24 +727,52 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
 
     fun closeTab(tabId: String) = closeTabs(listOf(tabId))
 
+    fun archiveTab(tabId: String) = closeWithUndo(listOf(tabId), "Archived")
+
     /** Temporary tabs are one list shared by every space, so clearing from any space clears them all. */
-    fun clearRegularTabs() {
-        closeTabs(localTabs.value.map { it.id })
+    fun clearRegularTabs() = closeWithUndo(localTabs.value.map { it.id }, "Cleared")
+
+    /** The last archive or clear, until it is undone or its notice goes away. */
+    var closedTabs by mutableStateOf<ClosedTabs?>(null)
+        private set
+
+    /** Saved page state stays on disk while the notice is up, so an undo brings back history and scroll too. */
+    private fun closeWithUndo(ids: List<String>, action: String) {
+        val removed = localTabs.value.withIndex().filter { it.value.id in ids }
+        if (removed.isEmpty()) return
+        dismissUndo()
+        val tabs = removed.map { (index, tab) -> index to tab.copy(url = urls[tab.id] ?: tab.url, title = titles[tab.id] ?: tab.title) }
+        closedTabs = ClosedTabs(action, tabs, activeTab.takeIf { it in ids })
+        closeTabs(ids, keepState = true)
     }
 
-    private fun forget(tabId: String) {
+    fun undoClose() {
+        val closed = closedTabs ?: return
+        closedTabs = null
+        setLocalTabs(UndoClose.restore(localTabs.value.filter { tab -> closed.tabs.none { it.second.id == tab.id } }, closed.tabs))
+        markSeen(*closed.tabs.map { it.second.id }.toTypedArray())
+        closed.tabs.firstOrNull { it.second.id == closed.wasActive }?.let { selectTab(it.second) }
+    }
+
+    fun dismissUndo() {
+        val closed = closedTabs ?: return
+        closedTabs = null
+        closed.tabs.forEach { sessions.discard(it.second.id) }
+    }
+
+    private fun forget(tabId: String, keepState: Boolean = false) {
         loadingTabs -= tabId
         playingTabs -= tabId
-        sessions.discard(tabId)
+        if (keepState) sessions.close(tabId) else sessions.discard(tabId)
         urls.remove(tabId)
         titles.remove(tabId)
         backHistory.remove(tabId)
         forwardHistory.remove(tabId)
     }
 
-    private fun closeTabs(ids: List<String>) {
+    private fun closeTabs(ids: List<String>, keepState: Boolean = false) {
         if (ids.isEmpty()) return
-        ids.forEach(::forget)
+        ids.forEach { forget(it, keepState) }
         val privateIds = ids.filter(::isPrivateTab).toSet()
         if (privateIds.isNotEmpty()) {
             privateTabs.removeAll { it.id in privateIds }
@@ -854,7 +925,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     }
 
     fun find(text: String, backwards: Boolean = false) {
-        val finder = session?.finder ?: return
+        val target = session ?: return
+        val finder = target.finder
         val changed = text != findQuery
         findQuery = text
         if (text.isEmpty()) {
@@ -865,6 +937,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         val flags = if (backwards) GeckoSession.FINDER_FIND_BACKWARDS else 0
         finder.find(if (changed) text else null, flags).accept { r: FinderResult? ->
             findResult = if (r == null || !r.found) "0/0" else "${r.current}/${r.total}"
+            val top = r?.clientRect?.top ?: return@accept
+            if (!r.found || target !== session) return@accept
+            val y = FindScroll.target(lastScrollY, top, changed) ?: return@accept
+            target.panZoomController.scrollTo(ScreenLength.zero(), ScreenLength.fromPixels(y.toDouble()), PanZoomController.SCROLL_BEHAVIOR_SMOOTH)
         }
     }
 
@@ -888,14 +964,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
             return
         }
         val prefs = settings.state.value
-        val candidates = when {
-            !prefs.openTabsInSuggestions -> emptyList()
-            privateMode -> privateTabs.toList()
-            else -> allSpaces().flatMap { it.tabs } + essentials.value
-        }
-        val openTabs = candidates
-            .filter { it.id != activeTab && (it.title.contains(query, true) || it.url.contains(query, true)) }
-            .distinctBy { it.id }
+        val openTabs = switchableTabs()
+            .filter { it.title.contains(query, true) || it.url.contains(query, true) }
             .take(3)
             .map { Suggestion.OpenTab(it) }
         val openUrls = openTabs.map { it.tab.url }.toSet()
@@ -1132,12 +1202,26 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     }
 
     override fun onPageStart(tabId: String) {
-        loadingTabs[tabId] = Unit
         if (tabId == activeTab) {
-            loading = true
             chromeVisible = true
             lastScrollY = 0
         }
+    }
+
+    override fun onLoadingChange(tabId: String, loading: Boolean) {
+        if (loading) loadingTabs[tabId] = Unit else loadingTabs -= tabId
+        if (tabId != activeTab) return
+        this.loading = loading
+        if (!loading) {
+            progress = 100
+            reloading = false
+        }
+    }
+
+    override fun onSessionLost(tabId: String) {
+        if (tabId != activeTab) return
+        val tab = knownTab(tabId)
+        selectTab(tabId, urls[tabId] ?: tab?.url ?: home)
     }
 
     override fun onPageLoaded(tabId: String) {
@@ -1146,12 +1230,6 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         if (launchSnapshot?.first == tabId && urls[tabId] != null) viewModelScope.launch {
             delay(300)
             launchSnapshot = null
-        }
-        loadingTabs -= tabId
-        if (tabId == activeTab) {
-            loading = false
-            progress = 100
-            reloading = false
         }
         if (tabId == activeTab) requestCapture()
         if (!isPrivateTab(tabId) && tabId != LOGIN_TAB && !tabId.endsWith(GLANCE_TAB)) {

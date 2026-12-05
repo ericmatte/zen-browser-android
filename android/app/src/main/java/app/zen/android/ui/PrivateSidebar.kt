@@ -106,7 +106,7 @@ private fun PrivateTabRow(tab: TabItem, selected: Boolean, group: RevealGroup, o
         group = group,
         reveal = null,
         commitStart = null,
-        commitEnd = SwipeAction("trash", "Close tab", DestructiveRed, onCloseTab),
+        commitEnd = SwipeAction("trash", "Close tab", DestructiveRed, slidesOut = true, run = onCloseTab),
     ) {
         Row(
             Modifier

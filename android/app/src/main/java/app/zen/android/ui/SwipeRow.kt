@@ -2,6 +2,7 @@ package app.zen.android.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -28,12 +29,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -46,7 +49,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-class SwipeAction(val icon: String, val label: String, val color: Color, val run: () -> Unit)
+/** [slidesOut]: the row leaves with the finger and folds away before [run], for actions that remove it. */
+class SwipeAction(val icon: String, val label: String, val color: Color, val slidesOut: Boolean = false, val run: () -> Unit)
 
 /** At most one row of a list is open at a time; a touch anywhere else in the list closes it. */
 class RevealGroup {
@@ -91,6 +95,7 @@ fun SwipeRow(
     val scope = rememberCoroutineScope()
     val revealPx = with(LocalDensity.current) { RevealButtonWidth.toPx() }
     val offset = remember(key) { Animatable(0f) }
+    val fold = remember(key) { Animatable(1f) }
     var width by remember { mutableIntStateOf(1) }
     var wasRevealed by remember { mutableStateOf(false) }
     val settle = spring<Float>(dampingRatio = 0.85f, stiffness = 500f)
@@ -102,6 +107,12 @@ fun SwipeRow(
 
     Box(
         modifier
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val height = (placeable.height * fold.value).roundToInt()
+                layout(placeable.width, height) { placeable.place(0, 0) }
+            }
+            .clipToBounds()
             .onSizeChanged { width = it.width.coerceAtLeast(1) }
             .onGloballyPositioned { if (isOpen) group.openRow = it.boundsInRoot() }
             .draggable(
@@ -117,16 +128,23 @@ fun SwipeRow(
                         offset.value, velocity, width.toFloat(), revealPx, wasRevealed,
                         canReveal = reveal != null, canCommitStart = commitStart != null, canCommitEnd = commitEnd != null,
                     )
-                    val target = if (outcome == SwipeOutcome.REVEAL) -revealPx else 0f
-                    scope.launch { offset.animateTo(target, settle) }
-                    when (outcome) {
-                        SwipeOutcome.REVEAL -> group.open = key
-                        SwipeOutcome.COMMIT_START -> {
-                            if (group.open == key) group.open = null
-                            commitStart?.run?.invoke()
+                    val committed = when (outcome) {
+                        SwipeOutcome.COMMIT_START -> commitStart
+                        SwipeOutcome.COMMIT_END -> commitEnd
+                        else -> null
+                    }
+                    if (outcome != SwipeOutcome.REVEAL && group.open == key) group.open = null
+                    if (committed?.slidesOut == true) {
+                        val away = if (outcome == SwipeOutcome.COMMIT_END) -width.toFloat() else width.toFloat()
+                        scope.launch {
+                            offset.animateTo(away, tween(160), initialVelocity = velocity)
+                            fold.animateTo(0f, tween(180))
+                            committed.run()
                         }
-                        SwipeOutcome.COMMIT_END -> commitEnd?.run?.invoke()
-                        SwipeOutcome.CLOSE -> if (group.open == key) group.open = null
+                    } else {
+                        scope.launch { offset.animateTo(if (outcome == SwipeOutcome.REVEAL) -revealPx else 0f, settle) }
+                        if (outcome == SwipeOutcome.REVEAL) group.open = key
+                        committed?.run?.invoke()
                     }
                 },
             ),

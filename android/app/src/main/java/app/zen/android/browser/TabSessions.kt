@@ -28,6 +28,10 @@ interface TabEvents {
     fun onTitle(tabId: String, title: String)
     fun onPageStart(tabId: String) {}
     fun onPageLoaded(tabId: String)
+    /** True from the first page start until every load started has stopped, or the session is gone. */
+    fun onLoadingChange(tabId: String, loading: Boolean) {}
+    /** Gecko killed or crashed the tab's content; it reopens from its saved state when shown again. */
+    fun onSessionLost(tabId: String) {}
     fun onCanGoBack(tabId: String, canGoBack: Boolean)
     fun onCanGoForward(tabId: String, canGoForward: Boolean) {}
     fun onScroll(tabId: String, scrollY: Int)
@@ -238,6 +242,7 @@ class TabSessions(
     private val pendingScroll = mutableMapOf<String, Int>()
     private val states = TabStateStore(java.io.File(context.filesDir, "tabstate"), java.util.concurrent.Executors.newSingleThreadExecutor())
 
+    private val loads = LoadCounter()
     private val live = LinkedHashMap<String, GeckoSession>(16, 0.75f, true)
     private val desktopMode = mutableSetOf<String>()
 
@@ -259,6 +264,12 @@ class TabSessions(
     fun close(tabId: String) {
         desktopMode.remove(tabId)
         live.remove(tabId)?.close()
+        if (loads.reset(tabId)) events.onLoadingChange(tabId, false)
+    }
+
+    fun stop(tabId: String) {
+        live[tabId]?.stop()
+        if (loads.reset(tabId)) events.onLoadingChange(tabId, false)
     }
 
     /** Closes the tab for good: unlike an eviction from memory, its saved state goes too. */
@@ -308,6 +319,13 @@ class TabSessions(
         val next = change(snapshots[tabId] ?: TabSnapshot(null, 0))
         snapshots[tabId] = next
         states.save(tabId, next.encode())
+    }
+
+    private fun lose(tabId: String, session: GeckoSession) {
+        // A newer session may already stand in for this tab; only the one Gecko lost is dropped.
+        if (live[tabId] !== session) return
+        close(tabId)
+        events.onSessionLost(tabId)
     }
 
     private fun trim(keep: String) {
@@ -389,18 +407,18 @@ class TabSessions(
 
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) = events.onDownload(tabId, response)
 
-            override fun onCrash(session: GeckoSession) {
-                close(tabId)
-            }
+            override fun onCrash(session: GeckoSession) = lose(tabId, session)
 
-            override fun onKill(session: GeckoSession) {
-                close(tabId)
-            }
+            override fun onKill(session: GeckoSession) = lose(tabId, session)
         }
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onProgressChange(session: GeckoSession, progress: Int) = events.onProgress(tabId, progress)
-            override fun onPageStart(session: GeckoSession, url: String) = events.onPageStart(tabId)
+            override fun onPageStart(session: GeckoSession, url: String) {
+                if (loads.start(tabId)) events.onLoadingChange(tabId, true)
+                events.onPageStart(tabId)
+            }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (loads.stop(tabId)) events.onLoadingChange(tabId, false)
                 pendingScroll.remove(tabId)?.let { y ->
                     session.panZoomController.scrollTo(ScreenLength.zero(), ScreenLength.fromPixels(y.toDouble()), PanZoomController.SCROLL_BEHAVIOR_AUTO)
                 }

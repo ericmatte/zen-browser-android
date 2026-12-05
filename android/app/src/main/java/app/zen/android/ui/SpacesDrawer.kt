@@ -938,7 +938,7 @@ private fun FolderEntry(
 
 /**
  * Left-to-right pins a temporary tab or unpins a pinned one. Right-to-left
- * unpins a pinned tab; on a temporary tab it uncovers desktop's archive button.
+ * unpins a pinned tab, or archives a temporary one at once (with an undo notice).
  */
 @Composable
 private fun SwipeTab(vm: BrowserViewModel, tab: TabItem, spaceUuid: String, depth: Int, gestures: SidebarGestures, onOpen: () -> Unit) {
@@ -946,9 +946,13 @@ private fun SwipeTab(vm: BrowserViewModel, tab: TabItem, spaceUuid: String, dept
     SwipeRow(
         key = tab.id,
         group = gestures.reveal,
-        reveal = if (tab.pinned) null else SwipeAction("archive", "Archive tab", DestructiveRed) { vm.closeTab(tab.id) },
+        reveal = null,
         commitStart = SwipeAction(if (tab.pinned) "unpin" else "pin", if (tab.pinned) "Unpin" else "Pin", accent) { vm.setPinned(tab, !tab.pinned, spaceUuid) },
-        commitEnd = if (tab.pinned) SwipeAction("unpin", "Unpin", accent) { vm.setPinned(tab, false, spaceUuid) } else null,
+        commitEnd = if (tab.pinned) {
+            SwipeAction("unpin", "Unpin", accent) { vm.setPinned(tab, false, spaceUuid) }
+        } else {
+            SwipeAction("archive", "Archive tab", DestructiveRed, slidesOut = true) { vm.archiveTab(tab.id) }
+        },
         modifier = Modifier.onGloballyPositioned { gestures.hitRects[tab.id] = it.boundsInRoot() to HeldTab(tab, spaceUuid, it.boundsInRoot()) },
     ) {
         TabRow(tab, depth, tab.id == vm.activeTab, detour = vm.pinnedDetour(tab), loading = vm.isLoading(tab.id), onReset = { vm.resetPinnedTab(tab) }) {

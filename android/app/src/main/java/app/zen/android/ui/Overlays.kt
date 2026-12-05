@@ -114,6 +114,7 @@ fun BoxScope.Overlays(vm: BrowserViewModel, dark: Boolean, linkMenu: SlideSelect
             vm.message = null
         }
     }
+    UndoBar(vm, Modifier.align(Alignment.BottomCenter))
 }
 
 @Composable

@@ -1,0 +1,76 @@
+package app.zen.android.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+private const val UNDO_MILLIS = 5_000L
+
+/** "Archived · title  Undo" after a swipe, "Cleared · 4 tabs  Undo" after Clear. */
+@Composable
+fun UndoBar(vm: BrowserViewModel, modifier: Modifier) {
+    val closed = vm.closedTabs
+    // Kept while the bar slides out, so its text does not vanish before it does.
+    var shown by remember { mutableStateOf(closed) }
+    if (closed != null) shown = closed
+    AnimatedVisibility(
+        closed != null,
+        modifier = modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
+        enter = slideInVertically { it } + fadeIn(),
+        exit = slideOutVertically { it } + fadeOut(),
+    ) {
+        val notice = shown ?: return@AnimatedVisibility
+        val first = notice.tabs.first().second
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.inverseSurface,
+            shadowElevation = 8.dp,
+            modifier = Modifier.widthIn(max = 520.dp),
+        ) {
+            Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Favicon(first.url, first.icon, 18.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(notice.action, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (notice.tabs.size == 1) first.title.ifBlank { first.url } else "${notice.tabs.size} tabs",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(onClick = vm::undoClose) {
+                    Text("Undo", color = MaterialTheme.colorScheme.inversePrimary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+    LaunchedEffect(closed) {
+        if (closed == null) return@LaunchedEffect
+        delay(UNDO_MILLIS)
+        vm.dismissUndo()
+    }
+}

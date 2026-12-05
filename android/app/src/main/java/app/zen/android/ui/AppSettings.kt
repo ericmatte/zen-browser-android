@@ -29,9 +29,10 @@ enum class Autoplay(val label: String) { BLOCK_AUDIBLE("Block audio only"), BLOC
 
 enum class SitePermission(val label: String) { ASK("Ask"), BLOCK("Block") }
 
-/** zen.tabs and Firefox's tab cleanup, as one choice. */
-enum class TabCleanup(val label: String, val hours: Long?) {
-    NEVER("Never", null),
+/** zen.tabs and Firefox's tab cleanup, as one choice. [hours] null with [enabled] means "the next day". */
+enum class TabCleanup(val label: String, val hours: Long?, val enabled: Boolean = true) {
+    NEVER("Never", null, enabled = false),
+    NEXT_DAY("The next day", null),
     HOUR("After 1 hour", 1),
     HALF_DAY("After 12 hours", 12),
     DAY("After 1 day", 24),
@@ -59,7 +60,7 @@ data class Preferences(
     val camera: SitePermission = SitePermission.ASK,
     val microphone: SitePermission = SitePermission.ASK,
     val notifications: SitePermission = SitePermission.ASK,
-    val tabCleanup: TabCleanup = TabCleanup.HALF_DAY,
+    val tabCleanup: TabCleanup = TabCleanup.NEXT_DAY,
     val haptics: Boolean = true,
     val expandedFolders: Set<String> = emptySet(),
     val collapsedSpaces: Set<String> = emptySet(),
@@ -130,6 +131,7 @@ class AppSettings(context: Context) {
         putString("microphone", p.microphone.name)
         putString("notifications", p.notifications.name)
         putString("tabCleanup", p.tabCleanup.name)
+        putBoolean("tabCleanupNextDay", true)
         putBoolean("haptics", p.haptics)
         putStringSet("expandedFolders", p.expandedFolders)
         putStringSet("collapsedSpaces", p.collapsedSpaces)
@@ -158,7 +160,10 @@ class AppSettings(context: Context) {
             camera = enumOr(prefs.getString("camera", null), d.camera),
             microphone = enumOr(prefs.getString("microphone", null), d.microphone),
             notifications = enumOr(prefs.getString("notifications", null), d.notifications),
-            tabCleanup = enumOr(prefs.getString("tabCleanup", null), d.tabCleanup),
+            tabCleanup = enumOr(prefs.getString("tabCleanup", null), d.tabCleanup).let {
+                // Every save writes all choices, so the old default was stored without anyone picking it.
+                if (it == TabCleanup.HALF_DAY && !prefs.contains("tabCleanupNextDay")) TabCleanup.NEXT_DAY else it
+            },
             haptics = prefs.getBoolean("haptics", d.haptics),
             expandedFolders = prefs.getStringSet("expandedFolders", emptySet()).orEmpty().toSet(),
             collapsedSpaces = prefs.getStringSet("collapsedSpaces", emptySet()).orEmpty().toSet(),
