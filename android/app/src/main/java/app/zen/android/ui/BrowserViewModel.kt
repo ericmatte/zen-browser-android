@@ -242,6 +242,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     fun saveSnapshot(bitmap: Bitmap) {
         val tab = activeTab
         if (!hasPage || isLocalOnly(tab) && !isLocalTab(tab)) return
+        wantsSnapshot = false
         viewModelScope.launch(Dispatchers.IO) { snapshots.save(tab, bitmap) }
     }
 
@@ -423,6 +424,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         if (!isLocalTab(activeTab)) return false
         return System.currentTimeMillis() - (thumbnailTakenAt[activeTab] ?: 0L) > THUMBNAIL_EVERY_MILLIS
     }
+
+    /** Set when the active page finished loading: the next good capture also becomes the launch picture. */
+    var wantsSnapshot = false
+        private set
 
     fun saveThumbnail(page: Bitmap) {
         val tab = activeTab
@@ -1301,7 +1306,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
             delay(300)
             launchSnapshot = null
         }
-        if (tabId == activeTab) requestCapture()
+        if (tabId == activeTab) {
+            // The capture made when the tab was selected is usually the blank frame before the first paint.
+            thumbnailTakenAt.remove(tabId)
+            wantsSnapshot = true
+            requestCapture()
+        }
         if (!isPrivateTab(tabId) && tabId != LOGIN_TAB && !tabId.endsWith(GLANCE_TAB)) {
             if (settings.state.value.rememberHistory) urls[tabId]?.let { visits.record(it, titles[tabId].orEmpty()) }
             persistVisits()

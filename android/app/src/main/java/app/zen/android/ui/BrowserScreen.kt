@@ -1,5 +1,6 @@
 package app.zen.android.ui
 
+import app.zen.android.browser.BlankPicture
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.layout.ContentScale
@@ -565,14 +566,15 @@ private fun PageView(vm: BrowserViewModel, sampleColor: Boolean, landscape: Bool
         view.capturePixels().accept({ bitmap: Bitmap? ->
             if (bitmap == null) return@accept
             val readable = bitmap.readable()
-            vm.saveSnapshot(readable)
+            if (!BlankPicture.isBlank(readable)) vm.saveSnapshot(readable)
         }, { null })
     }
 
     LaunchedEffect(vm.captureRequest, sampleColor) {
         val view = geckoView ?: return@LaunchedEffect
         val thumbnail = vm.wantsThumbnail()
-        if (!sampleColor && !thumbnail) return@LaunchedEffect
+        val snapshot = vm.wantsSnapshot && vm.hasPage && !vm.privateMode
+        if (!sampleColor && !thumbnail && !snapshot) return@LaunchedEffect
         delay(80)
         view.capturePixels().accept({ bitmap: Bitmap? ->
             if (bitmap == null) return@accept
@@ -583,7 +585,10 @@ private fun PageView(vm: BrowserViewModel, sampleColor: Boolean, landscape: Bool
                     readable.getPixels(row, 0, readable.width, 0, 2.coerceAtMost(readable.height - 1), readable.width, 1)
                     vm.pageTopColor = PageColor.dominant(row)?.let { Color(it) }
                 }
-                if (thumbnail) vm.saveThumbnail(readable)
+                if (!BlankPicture.isBlank(readable)) {
+                    if (thumbnail) vm.saveThumbnail(readable)
+                    if (snapshot) vm.saveSnapshot(readable.copy(Bitmap.Config.ARGB_8888, false))
+                }
                 if (readable !== bitmap) readable.recycle()
             } finally {
                 bitmap.recycle()

@@ -93,6 +93,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -228,8 +229,11 @@ fun SpacesSidebar(
                         BoxWithConstraints(Modifier.weight(1f)) {
                             val maxTemporary = maxHeight * 0.6f
                             Column(Modifier.fillMaxSize()) {
+                                var openShare = 0f
                                 spaces.forEach { space ->
                                     key(space.uuid) {
+                                        val share by animateFloatAsState(if (space.uuid == openSpace) 1f else 0f, tween(260), label = "spaceOpen")
+                                        openShare += share
                                         SpaceHeader(
                                             space,
                                             collapsed = space.uuid != openSpace,
@@ -238,12 +242,12 @@ fun SpacesSidebar(
                                             onToggle = { toggle(space) },
                                             onRename = { vm.renameSpace(space.uuid, it) },
                                         )
-                                        if (space.uuid == openSpace) {
-                                            SpacePage(vm, space, prefs, gestures, onClose, onRenameFolder = { renaming = it }, Modifier.weight(1f))
+                                        if (share > 0.001f) {
+                                            SpacePage(vm, space, prefs, gestures, onClose, onRenameFolder = { renaming = it }, Modifier.weight(share).clipToBounds().graphicsLayer { alpha = share })
                                         }
                                     }
                                 }
-                                if (open == null) Spacer(Modifier.weight(1f))
+                                if (openShare < 0.999f) Spacer(Modifier.weight(1f - openShare))
                                 val target = open ?: shown ?: spaces.first()
                                 TemporaryTabs(vm, target, prefs, gestures, onClose, onRenameFolder = { renaming = it }, Modifier.fillMaxWidth().heightIn(max = maxTemporary))
                             }
@@ -934,9 +938,10 @@ private fun SwipeTab(vm: BrowserViewModel, tab: TabItem, spaceUuid: String, dept
         key = tab.id,
         group = gestures.reveal,
         reveal = null,
-        commitStart = SwipeAction(if (tab.pinned) "unpin" else "pin", if (tab.pinned) "Unpin" else "Pin", accent) { vm.setPinned(tab, !tab.pinned, spaceUuid) },
+        // Pinning and unpinning move the tab to the other list, so the row leaves instead of springing back first.
+        commitStart = SwipeAction(if (tab.pinned) "unpin" else "pin", if (tab.pinned) "Unpin" else "Pin", accent, slidesOut = true) { vm.setPinned(tab, !tab.pinned, spaceUuid) },
         commitEnd = if (tab.pinned) {
-            SwipeAction("unpin", "Unpin", accent) { vm.setPinned(tab, false, spaceUuid) }
+            SwipeAction("unpin", "Unpin", accent, slidesOut = true) { vm.setPinned(tab, false, spaceUuid) }
         } else {
             SwipeAction("archive", "Archive tab", DestructiveRed, slidesOut = true) { vm.archiveTab(tab.id) }
         },
