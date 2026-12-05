@@ -45,8 +45,8 @@ The app reuses desktop code or ports it closely:
   "New Tab" last, space switcher (hold a space for its menu). History opens
   inside the sidebar, which grows full width like desktop's library.
   Tap a space name to rename it (synced); tap its icon to fold pinned tabs.
-  Swipe a tab right to pin (or unpin). Swipe a temporary tab left to uncover
-  its archive button (tap it to archive; touch elsewhere to put it back); a
+  Swipe a tab right to pin (or unpin). Swipe a temporary tab left to archive it at
+  once; a notice at the bottom offers Undo (so does "Clear"); a
   pinned tab swiped left is unpinned. Hold an item
   for its menu; slide onto an entry and release, or move away to drag it
   (reorder, pin, or drop into Essentials). While dragging, the rows open a
@@ -63,7 +63,7 @@ The app reuses desktop code or ports it closely:
 - Only pinned tabs, folders and spaces sync. Temporary (unpinned) tabs stay
   where they were opened: desktop's never show on the phone, and the phone's
   never reach desktop. The phone keeps one temporary list shared by every
-  space, fixed at the bottom while the spaces above swipe by; "Clear" empties it and idle ones close after a chosen time. Pinning a
+  space, fixed at the bottom while the spaces above swipe by; "Clear" empties it and unused ones close the next day by default (or after a chosen time). Pinning a
   phone tab syncs it into the space shown; unpinning a synced tab takes it off
   desktop and into the phone's list.
 - Sync runs on its own: at launch, on resume, when the sidebar opens, after
