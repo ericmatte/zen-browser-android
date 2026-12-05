@@ -30,10 +30,10 @@ import kotlinx.coroutines.delay
 
 private const val UNDO_MILLIS = 5_000L
 
-/** "Archived · title  Undo" after a swipe, "Cleared · 4 tabs  Undo" after Clear. */
+/** "Archived · title  Undo" after a swipe, "Cleared · 4 tabs  Undo" after Clear, "Pinned to Work · title  Undo" after a pin. */
 @Composable
 fun UndoBar(vm: BrowserViewModel, modifier: Modifier) {
-    val closed = vm.closedTabs
+    val closed = vm.undoNotice
     // Kept while the bar slides out, so its text does not vanish before it does.
     var shown by remember { mutableStateOf(closed) }
     if (closed != null) shown = closed
@@ -44,7 +44,7 @@ fun UndoBar(vm: BrowserViewModel, modifier: Modifier) {
         exit = slideOutVertically { it } + fadeOut(),
     ) {
         val notice = shown ?: return@AnimatedVisibility
-        val first = notice.tabs.first().second
+        val first = notice.tabs.first()
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.inverseSurface,
@@ -62,7 +62,7 @@ fun UndoBar(vm: BrowserViewModel, modifier: Modifier) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TextButton(onClick = vm::undoClose) {
+                TextButton(onClick = vm::undo) {
                     Text("Undo", color = MaterialTheme.colorScheme.inversePrimary, fontWeight = FontWeight.SemiBold)
                 }
             }

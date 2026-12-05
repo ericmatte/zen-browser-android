@@ -6,6 +6,8 @@ import app.zen.android.browser.PageSnapshot
 import app.zen.android.browser.OpenTabMatch
 import app.zen.android.browser.TabCleanupRule
 import app.zen.android.browser.UndoClose
+import app.zen.android.browser.ThemeSpace
+import app.zen.android.browser.TabThumbnails
 import app.zen.android.browser.FindScroll
 import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.ScreenLength
@@ -93,6 +95,9 @@ const val NO_TAB = ""
 
 /** Reload feedback (pull indicator, favicon spinner) never outlasts this, even on pages that never settle. */
 const val RELOAD_FEEDBACK_MILLIS = 2000L
+
+/** A sidebar picture is retaken at most this often, as it is scaled and written on every take. */
+const val THUMBNAIL_EVERY_MILLIS = 5000L
 const val LOGIN_TAB = "__login__"
 const val GLANCE_TAB = "__glance__"
 
@@ -103,8 +108,8 @@ const val MAX_ESSENTIALS = 12
 private fun isLocalOnly(tabId: String) =
     tabId == SCRATCH_TAB || tabId == LOGIN_TAB || tabId.endsWith(GLANCE_TAB) || isPrivateTab(tabId) || tabId.startsWith(ESSENTIAL_PREFIX)
 
-/** [tabs] pairs each closed tab with its index in the temporary list before the close. */
-data class ClosedTabs(val action: String, val tabs: List<Pair<Int, TabItem>>, val wasActive: String?)
+/** The bottom notice after an archive, a clear or a pin: what happened, to which tabs, and how to take it back. */
+class UndoNotice(val action: String, val tabs: List<TabItem>, val undo: () -> Unit, val expire: () -> Unit = {})
 
 sealed interface Suggestion {
     data class OpenTab(val tab: TabItem) : Suggestion
@@ -281,6 +286,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         viewModelScope.launch(Dispatchers.Main) {
             repository.load()
             migrateTemporaryTabs()
+            loadThumbnails()
             refreshEmail()
             activeSpace = repository.view.value.spaces().firstOrNull()?.uuid
             ready = true
@@ -398,6 +404,39 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     }
 
     fun space(uuid: String?): Space? = allSpaces().firstOrNull { it.uuid == uuid }
+
+    /** The space whose colours the app wears now; see [ThemeSpace]. */
+    fun themeSpace(): Space? {
+        val spaces = allSpaces()
+        val uuid = ThemeSpace.pick(isLocalTab(activeTab), settings.state.value.temporaryTabSpace, activeSpace, spaces.map { it.uuid })
+        return spaces.firstOrNull { it.uuid == uuid }
+    }
+
+    private val thumbnailStore = TabThumbnails(File(app.filesDir, "thumbnails"))
+
+    /** Pictures of temporary tabs, shown in the sidebar. */
+    val thumbnails = mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap>()
+    private val thumbnailTakenAt = mutableMapOf<String, Long>()
+
+    /** True when the page on screen is a temporary tab whose picture is missing or a few seconds old. */
+    fun wantsThumbnail(): Boolean {
+        if (!isLocalTab(activeTab)) return false
+        return System.currentTimeMillis() - (thumbnailTakenAt[activeTab] ?: 0L) > THUMBNAIL_EVERY_MILLIS
+    }
+
+    fun saveThumbnail(page: Bitmap) {
+        val tab = activeTab
+        if (!isLocalTab(tab)) return
+        thumbnailTakenAt[tab] = System.currentTimeMillis()
+        val small = TabThumbnails.shrink(page) ?: return
+        thumbnails[tab] = small.asImageBitmap()
+        viewModelScope.launch(Dispatchers.IO) { thumbnailStore.save(tab, small) }
+    }
+
+    private fun loadThumbnails() = viewModelScope.launch(Dispatchers.IO) {
+        val loaded = localTabs.value.mapNotNull { tab -> thumbnailStore.load(tab.id)?.let { tab.id to it.asImageBitmap() } }
+        withContext(Dispatchers.Main) { loaded.forEach { (id, image) -> thumbnails.putIfAbsent(id, image) } }
+    }
 
     fun isDesktopMode() = sessions.isDesktopMode(activeTab)
 
@@ -735,38 +774,58 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     /** Temporary tabs are one list shared by every space, so clearing from any space clears them all. */
     fun clearRegularTabs() = closeWithUndo(localTabs.value.map { it.id }, "Cleared")
 
-    /** The last archive or clear, until it is undone or its notice goes away. */
-    var closedTabs by mutableStateOf<ClosedTabs?>(null)
+    /** The last archive, clear or pin, until it is undone or its notice goes away. */
+    var undoNotice by mutableStateOf<UndoNotice?>(null)
         private set
+
+    private fun notify(notice: UndoNotice) {
+        dismissUndo()
+        undoNotice = notice
+    }
 
     /** Saved page state stays on disk while the notice is up, so an undo brings back history and scroll too. */
     private fun closeWithUndo(ids: List<String>, action: String) {
         val removed = localTabs.value.withIndex().filter { it.value.id in ids }
         if (removed.isEmpty()) return
-        dismissUndo()
         val tabs = removed.map { (index, tab) -> index to tab.copy(url = urls[tab.id] ?: tab.url, title = titles[tab.id] ?: tab.title) }
-        closedTabs = ClosedTabs(action, tabs, activeTab.takeIf { it in ids })
+        val wasActive = activeTab.takeIf { it in ids }
+        notify(
+            UndoNotice(
+                action,
+                tabs.map { it.second },
+                undo = {
+                    setLocalTabs(UndoClose.restore(localTabs.value.filter { tab -> tabs.none { it.second.id == tab.id } }, tabs))
+                    markSeen(*tabs.map { it.second.id }.toTypedArray())
+                    tabs.firstOrNull { it.second.id == wasActive }?.let { selectTab(it.second) }
+                },
+                expire = { tabs.forEach { discardState(it.second.id) } },
+            ),
+        )
         closeTabs(ids, keepState = true)
     }
 
-    fun undoClose() {
-        val closed = closedTabs ?: return
-        closedTabs = null
-        setLocalTabs(UndoClose.restore(localTabs.value.filter { tab -> closed.tabs.none { it.second.id == tab.id } }, closed.tabs))
-        markSeen(*closed.tabs.map { it.second.id }.toTypedArray())
-        closed.tabs.firstOrNull { it.second.id == closed.wasActive }?.let { selectTab(it.second) }
+    fun undo() {
+        val notice = undoNotice ?: return
+        undoNotice = null
+        notice.undo()
     }
 
     fun dismissUndo() {
-        val closed = closedTabs ?: return
-        closedTabs = null
-        closed.tabs.forEach { sessions.discard(it.second.id) }
+        val notice = undoNotice ?: return
+        undoNotice = null
+        notice.expire()
+    }
+
+    private fun discardState(tabId: String) {
+        sessions.discard(tabId)
+        thumbnails.remove(tabId)
+        viewModelScope.launch(Dispatchers.IO) { thumbnailStore.delete(tabId) }
     }
 
     private fun forget(tabId: String, keepState: Boolean = false) {
         loadingTabs -= tabId
         playingTabs -= tabId
-        if (keepState) sessions.close(tabId) else sessions.discard(tabId)
+        if (keepState) sessions.close(tabId) else discardState(tabId)
         urls.remove(tabId)
         titles.remove(tabId)
         backHistory.remove(tabId)
@@ -850,7 +909,13 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     fun setPinned(tab: TabItem, pinned: Boolean, spaceUuid: String) {
         val synced = repository.view.value.tab(tab.id)?.pinned == true
         when {
-            pinned && !synced -> pinIntoSpace(tab, LocalEdit.MoveItem(tab.id, spaceUuid, null, true))
+            pinned && !synced -> {
+                pinIntoSpace(tab, LocalEdit.MoveItem(tab.id, spaceUuid, null, true))
+                val name = space(spaceUuid)?.name ?: "space"
+                notify(UndoNotice("Pinned to $name", listOf(tab.copy(url = urls[tab.id] ?: tab.url, title = titles[tab.id] ?: tab.title)), undo = {
+                    repository.view.value.tab(tab.id)?.let { unpinToPhone(it, localTabs.value.firstOrNull()?.id) }
+                }))
+            }
             !pinned && synced -> unpinToPhone(tab, localTabs.value.firstOrNull { it.id != tab.id }?.id)
         }
     }

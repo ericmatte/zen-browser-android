@@ -63,12 +63,12 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(vm: BrowserViewModel, dark: Boolean) {
     ZenTheme(dark = dark, accent = systemAccent()) {
-        SettingsContent(vm)
+        SettingsContent(vm, dark)
     }
 }
 
 @Composable
-private fun SettingsContent(vm: BrowserViewModel) {
+private fun SettingsContent(vm: BrowserViewModel, dark: Boolean) {
     BackHandler { vm.showSettings = false }
     val prefs by vm.settings.state.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
@@ -108,6 +108,18 @@ private fun SettingsContent(vm: BrowserViewModel) {
 
                 Section("General") {
                     ChoiceRow("Close temporary tabs", "Unpinned tabs opened on this phone, once unused", TabCleanup.entries, prefs.tabCleanup, { it.label }) { v -> set { it.copy(tabCleanup = v) } }
+                    val spaces = vm.spaces.collectAsStateWithLifecycle().value
+                    if (spaces.isNotEmpty()) {
+                        val choices = listOf<String?>(null) + spaces.map { it.uuid }
+                        ChoiceRow(
+                            "Temporary tab colours",
+                            "The space whose colours the app wears on a temporary tab",
+                            choices,
+                            prefs.temporaryTabSpace?.takeIf { it in choices },
+                            { uuid -> spaces.firstOrNull { it.uuid == uuid }?.name ?: "Space used last" },
+                            preview = { uuid -> SpaceSwatch(vm.space(uuid ?: vm.activeSpace)?.theme, dark) },
+                        ) { v -> set { it.copy(temporaryTabSpace = v) } }
+                    }
                     SwitchRow("Haptic feedback", "Vibrate on long presses and while sliding across menu entries", prefs.haptics) { v -> set { it.copy(haptics = v) } }
                 }
 
@@ -297,7 +309,15 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChan
 }
 
 @Composable
-private fun <T> ChoiceRow(title: String, subtitle: String?, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+private fun <T> ChoiceRow(
+    title: String,
+    subtitle: String?,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    preview: (@Composable (T) -> Unit)? = null,
+    onSelect: (T) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         Row(Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -305,12 +325,14 @@ private fun <T> ChoiceRow(title: String, subtitle: String?, options: List<T>, se
                 Text(title, style = MaterialTheme.typography.bodyLarge)
                 subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            Text(label(selected), Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            preview?.let { Box(Modifier.padding(start = 12.dp)) { it(selected) } }
+            Text(label(selected), Modifier.padding(start = if (preview != null) 8.dp else 12.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
         DropdownMenu(open, onDismissRequest = { open = false }, shape = RoundedCornerShape(14.dp)) {
             options.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(label(option), fontWeight = if (option == selected) FontWeight.SemiBold else FontWeight.Normal) },
+                    leadingIcon = preview?.let { { it(option) } },
                     onClick = {
                         open = false
                         onSelect(option)
@@ -331,4 +353,11 @@ private fun SliderRow(title: String, value: Float, onChange: (Float) -> Unit) {
         }
         Slider(current, { current = (it * 20).roundToInt() / 20f }, valueRange = 0.8f..2f, steps = 23, onValueChangeFinished = { onChange(current) })
     }
+}
+
+/** A small sample of a space's gradient, the colours the app would wear. */
+@Composable
+private fun SpaceSwatch(theme: app.zen.android.sync.SpaceTheme?, dark: Boolean) {
+    val spec = remember(theme, dark) { ZenGradient.spec(theme, dark) }
+    Box(Modifier.size(28.dp, 20.dp).clip(RoundedCornerShape(6.dp)).zenSpaceBackground(spec))
 }

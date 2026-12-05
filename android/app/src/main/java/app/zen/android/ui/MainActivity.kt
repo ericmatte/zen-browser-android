@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity(), ActivityBridge {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             } || vm.privateMode
-            val spaceAccent = vm.space(vm.activeSpace)?.theme.accent()
+            val spaceAccent = vm.themeSpace()?.theme.accent()
             ZenTheme(dark = dark, accent = spaceAccent ?: systemAccent()) {
                 val haptics = LocalHapticFeedback.current
                 CompositionLocalProvider(LocalHapticFeedback provides if (prefs.haptics) haptics else NoHaptics) {

@@ -11,7 +11,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import app.zen.android.browser.DragGap
-import app.zen.android.browser.SpaceHighlight
 import kotlinx.coroutines.delay
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.Spring
@@ -51,8 +50,6 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -128,7 +125,6 @@ import app.zen.android.sync.TabItem
 import app.zen.android.sync.flattenTabs
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** True when the sidebar text is light, i.e. desktop's zen-should-be-dark-mode. */
@@ -158,37 +154,25 @@ fun SpacesSidebar(
     onPrivate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val initial = spaces.indexOfFirst { it.uuid == vm.activeSpace }.coerceAtLeast(0)
-    val pager = rememberPagerState(initialPage = initial) { spaces.size }
-    val scope = rememberCoroutineScope()
     val gestures = remember { SidebarGestures() }
     var renaming by remember { mutableStateOf<FolderItem?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
-
-    LaunchedEffect(pager.settledPage, spaces.size) {
-        spaces.getOrNull(pager.settledPage)?.let { vm.activeSpace = it.uuid }
+    // Every space starts folded; one opens at a time, and opening it makes it the space used last.
+    var openSpace by remember { mutableStateOf<String?>(null) }
+    val open = spaces.firstOrNull { it.uuid == openSpace }
+    LaunchedEffect(open) { if (open == null) gestures.listRect = Rect.Zero }
+    fun toggle(space: Space) {
+        openSpace = if (openSpace == space.uuid) null else space.uuid
+        if (openSpace != null) vm.activeSpace = space.uuid
     }
-    LaunchedEffect(vm.activeSpace) {
-        val index = spaces.indexOfFirst { it.uuid == vm.activeSpace }
-        if (index >= 0 && index != pager.currentPage) pager.animateScrollToPage(index)
-    }
 
-    // Colours follow the finger: the two neighbouring spaces are blended by the pager offset.
-    val last = (spaces.size - 1).coerceAtLeast(0)
-    val position = if (spaces.isEmpty()) 0f else (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, last.toFloat())
-    val from = floor(position).toInt()
-    val to = (from + 1).coerceAtMost(last)
-    val t = position - from
-    val themeFrom = spaces.getOrNull(from)?.theme
-    val themeTo = spaces.getOrNull(to)?.theme
-    val specFrom = remember(themeFrom, dark) { ZenGradient.spec(themeFrom, dark) }
-    val specTo = remember(themeTo, dark) { ZenGradient.spec(themeTo, dark) }
-    val chromeFrom = remember(themeFrom, dark) { ZenGradient.chrome(themeFrom, dark) }
-    val chromeTo = remember(themeTo, dark) { ZenGradient.chrome(themeTo, dark) }
-    val text = lerp(Color(chromeFrom.text), Color(chromeTo.text), t)
-    val accent = lerp(Color(chromeFrom.accent), Color(chromeTo.accent), t)
-    val lightChrome = if (t < 0.5f) chromeFrom.lightText else chromeTo.lightText
-    val backdrop = Color(specFrom.stops[specFrom.stops.size / 2].second)
+    val shown = open ?: vm.themeSpace()
+    val theme = shown?.theme
+    val spec = remember(theme, dark) { ZenGradient.spec(theme, dark) }
+    val chrome = remember(theme, dark) { ZenGradient.chrome(theme, dark) }
+    val text = Color(chrome.text)
+    val accent = Color(chrome.accent)
+    val backdrop = Color(spec.stops[spec.stops.size / 2].second)
     val sidebarColors = MaterialTheme.colorScheme.copy(
         onSurface = text,
         onBackground = text,
@@ -196,6 +180,21 @@ fun SpacesSidebar(
         primary = accent,
         onPrimary = if (accent.isLight()) Color.Black else Color.White,
     )
+    val menuFor = { space: Space ->
+        listOfNotNull(
+            MenuAction("edit", "Rename Space") {
+                openSpace = space.uuid
+                gestures.renameSpace = space.uuid
+            },
+            MenuAction("plus", "New Tab") {
+                vm.activeSpace = space.uuid
+                onClose()
+                vm.openLauncher()
+            },
+            MenuAction("trash", "Clear Temporary Tabs", destructive = true) { vm.clearRegularTabs() }
+                .takeIf { space.regularTabs.isNotEmpty() },
+        )
+    }
 
     val focusManager = LocalFocusManager.current
     val spaceMenu = remember { HoldMenuState() }
@@ -216,11 +215,10 @@ fun SpacesSidebar(
             }
             .closesReveal(gestures.reveal),
     ) {
-        Box(Modifier.matchParentSize().zenSpaceBackground(specFrom))
-        if (t > 0.001f && to != from) Box(Modifier.matchParentSize().graphicsLayer { alpha = t }.zenSpaceBackground(specTo))
+        Box(Modifier.matchParentSize().zenSpaceBackground(spec))
 
         MaterialTheme(colorScheme = sidebarColors, typography = MaterialTheme.typography) {
-            CompositionLocalProvider(LocalLightChrome provides lightChrome, LocalRowBackdrop provides backdrop) {
+            CompositionLocalProvider(LocalLightChrome provides chrome.lightText, LocalRowBackdrop provides backdrop) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                     EssentialsGrid(vm, essentials, gestures, onClose)
 
@@ -230,44 +228,29 @@ fun SpacesSidebar(
                         BoxWithConstraints(Modifier.weight(1f)) {
                             val maxTemporary = maxHeight * 0.6f
                             Column(Modifier.fillMaxSize()) {
-                                HorizontalPager(state = pager, modifier = Modifier.weight(1f), key = { spaces[it].uuid }, beyondViewportPageCount = 1) { page ->
-                                    SpacePage(vm, spaces[page], page == pager.currentPage, prefs, gestures, onClose, onRenameFolder = { renaming = it })
+                                spaces.forEach { space ->
+                                    key(space.uuid) {
+                                        SpaceHeader(
+                                            space,
+                                            collapsed = space.uuid != openSpace,
+                                            gestures,
+                                            Modifier.holdMenu(spaceMenu) { menuFor(space) },
+                                            onToggle = { toggle(space) },
+                                            onRename = { vm.renameSpace(space.uuid, it) },
+                                        )
+                                        if (space.uuid == openSpace) {
+                                            SpacePage(vm, space, prefs, gestures, onClose, onRenameFolder = { renaming = it }, Modifier.weight(1f))
+                                        }
+                                    }
                                 }
-                                val current = spaces[pager.currentPage.coerceIn(0, spaces.lastIndex)]
-                                TemporaryTabs(vm, current, prefs, gestures, onClose, onRenameFolder = { renaming = it }, Modifier.fillMaxWidth().heightIn(max = maxTemporary))
+                                if (open == null) Spacer(Modifier.weight(1f))
+                                val target = open ?: shown ?: spaces.first()
+                                TemporaryTabs(vm, target, prefs, gestures, onClose, onRenameFolder = { renaming = it }, Modifier.fillMaxWidth().heightIn(max = maxTemporary))
                             }
                         }
                     }
 
-                    SidebarFooter(
-                        spaces = spaces,
-                        position = position,
-                        status = status,
-                        onPick = { scope.launch { pager.animateScrollToPage(it) } },
-                        onLibrary = { vm.showLibrary = true },
-                        spaceMenu = spaceMenu,
-                        menuFor = { i ->
-                            val space = spaces[i]
-                            listOfNotNull(
-                                MenuAction("edit", "Rename Space") {
-                                    scope.launch { pager.animateScrollToPage(i) }
-                                    gestures.renameSpace = space.uuid
-                                },
-                                MenuAction("plus", "New Tab") {
-                                    vm.activeSpace = space.uuid
-                                    onClose()
-                                    vm.openLauncher()
-                                },
-                                MenuAction("pin", if (space.uuid in prefs.collapsedSpaces) "Show Pinned Tabs" else "Hide Pinned Tabs") {
-                                    vm.settings.toggleSpaceCollapsed(space.uuid)
-                                },
-                                MenuAction("trash", "Clear Temporary Tabs", destructive = true) { vm.clearRegularTabs() }
-                                    .takeIf { space.regularTabs.isNotEmpty() },
-                            )
-                        },
-                        onPrivate = onPrivate,
-                        onRetry = { vm.syncNow() },
-                    )
+                    SidebarFooter(status = status, onLibrary = { vm.showLibrary = true }, onPrivate = onPrivate, onRetry = { vm.syncNow() })
                 }
                 HoldOverlay(gestures, origin)
                 HoldMenuHost(spaceMenu)
@@ -533,8 +516,8 @@ private data object NewTabRow : Row {
     override val key = "__newtab"
 }
 
-private fun rowsOf(space: Space, collapsed: Boolean): List<Row> =
-    (if (collapsed) emptyList() else space.pinnedItems.map(::ItemRow)) + DividerRow + space.regularTabs.map(::ItemRow) + NewTabRow
+private fun rowsOf(space: Space): List<Row> =
+    space.pinnedItems.map(::ItemRow) + DividerRow + space.regularTabs.map(::ItemRow) + NewTabRow
 
 private fun itemOf(held: Held): SidebarItem = when (held) {
     is HeldTab -> held.tab
@@ -574,14 +557,13 @@ private fun dropTarget(space: Space, rows: List<Row>, gestures: SidebarGestures,
 private fun SpacePage(
     vm: BrowserViewModel,
     space: Space,
-    isCurrent: Boolean,
     prefs: Preferences,
     gestures: SidebarGestures,
     onClose: () -> Unit,
     onRenameFolder: (FolderItem) -> Unit,
+    modifier: Modifier,
 ) {
-    val collapsed = space.uuid in prefs.collapsedSpaces
-    val rows = remember(space, collapsed) { rowsOf(space, collapsed) }
+    val rows = remember(space) { rowsOf(space) }
     val listState = rememberLazyListState()
     var listOrigin by remember { mutableStateOf(Offset.Zero) }
     val motion = rememberRowMotion(prefs, gestures)
@@ -590,22 +572,18 @@ private fun SpacePage(
     val pull = remember { PullState() }
     val syncing = vm.status.collectAsStateWithLifecycle().value == SyncStatus.Syncing
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
-    Box(Modifier.fillMaxSize().pullToRefresh(pull, { atTop && gestures.held == null }, { vm.syncNow() })) {
+    Box(modifier.fillMaxWidth().pullToRefresh(pull, { atTop && gestures.held == null }, { vm.syncNow() })) {
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .onGloballyPositioned {
                     listOrigin = it.positionInRoot()
-                    // The pager keeps a neighbour page composed; only the visible one owns the drop area.
-                    if (isCurrent) gestures.listRect = it.boundsInRoot()
+                    gestures.listRect = it.boundsInRoot()
                 }
                 .sidebarHold(vm, space, rows, prefs, gestures, listState, { listOrigin }, onRenameFolder),
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp),
         ) {
-            item(key = "__header") {
-                SpaceHeader(space, collapsed, gestures, onToggle = { vm.settings.toggleSpaceCollapsed(space.uuid) }, onRename = { vm.renameSpace(space.uuid, it) })
-            }
             items(rows.take(rows.indexOf(DividerRow)), key = { it.key }) { row -> SidebarRow(vm, row, rows, space, prefs, gestures, motion, onClose) }
         }
         PullIndicator(pull, syncing, Modifier.align(Alignment.TopCenter))
@@ -614,7 +592,7 @@ private fun SpacePage(
 
 /**
  * The phone's temporary tabs are one list shared by every space, so they sit
- * below the pager and stay put while the spaces above slide by.
+ * under the spaces. [space] is where a swipe or drag pins them: the open space, else the one used last.
  */
 @Composable
 private fun TemporaryTabs(
@@ -626,8 +604,7 @@ private fun TemporaryTabs(
     onRenameFolder: (FolderItem) -> Unit,
     modifier: Modifier,
 ) {
-    val collapsed = space.uuid in prefs.collapsedSpaces
-    val rows = remember(space, collapsed) { rowsOf(space, collapsed) }
+    val rows = remember(space) { rowsOf(space) }
     val listState = rememberLazyListState()
     var listOrigin by remember { mutableStateOf(Offset.Zero) }
     val motion = rememberRowMotion(prefs, gestures)
@@ -813,9 +790,9 @@ private fun Modifier.sidebarHold(
     }
 }
 
-/** Tap the name to rename the space (synced); tap the icon or chevron to fold its pinned tabs away. */
+/** Tap to open the space and show its pinned tabs (one space open at a time); hold for Rename and the rest. */
 @Composable
-private fun SpaceHeader(space: Space, collapsed: Boolean, gestures: SidebarGestures, onToggle: () -> Unit, onRename: (String) -> Unit) {
+private fun SpaceHeader(space: Space, collapsed: Boolean, gestures: SidebarGestures, modifier: Modifier, onToggle: () -> Unit, onRename: (String) -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(gestures.renameSpace) {
@@ -830,8 +807,18 @@ private fun SpaceHeader(space: Space, collapsed: Boolean, gestures: SidebarGestu
     val chevron by animateFloatAsState(if (collapsed) 0f else 90f, tween(300, easing = FolderEasingCurve), label = "spaceChevron")
     val onSurface = MaterialTheme.colorScheme.onSurface
 
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (collapsed) Color.Transparent else selectedTabBackground())
+            .clickable(enabled = !editing, onClick = onToggle)
+            .padding(start = 6.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
             ZenIconView(space.icon, 18.dp, onSurface) {
                 Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(onSurface))
             }
@@ -869,17 +856,17 @@ private fun SpaceHeader(space: Space, collapsed: Boolean, gestures: SidebarGestu
         } else {
             Text(
                 space.name,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
                 fontWeight = FontWeight.SemiBold,
                 color = onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 6.dp).clip(RoundedCornerShape(6.dp)).clickable { editing = true },
+                modifier = Modifier.weight(1f).padding(start = 6.dp),
             )
         }
-        IconButton(onClick = onToggle) {
-            Icon(Icons.Default.KeyboardArrowRight, if (collapsed) "Show pinned tabs" else "Hide pinned tabs", Modifier.rotate(chevron), tint = onSurface)
-        }
+        val pinned = space.pinnedItems.sumOf { it.flattenTabs().size }
+        if (pinned > 0) Text("$pinned", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Default.KeyboardArrowRight, if (collapsed) "Open space" else "Close space", Modifier.padding(start = 6.dp).size(22.dp).rotate(chevron), tint = onSurface)
     }
 }
 
@@ -955,12 +942,61 @@ private fun SwipeTab(vm: BrowserViewModel, tab: TabItem, spaceUuid: String, dept
         },
         modifier = Modifier.onGloballyPositioned { gestures.hitRects[tab.id] = it.boundsInRoot() to HeldTab(tab, spaceUuid, it.boundsInRoot()) },
     ) {
-        TabRow(tab, depth, tab.id == vm.activeTab, detour = vm.pinnedDetour(tab), loading = vm.isLoading(tab.id), onReset = { vm.resetPinnedTab(tab) }) {
+        val onClick = {
             vm.selectTab(tab)
             onOpen()
         }
+        if (tab.pinned) {
+            TabRow(tab, depth, tab.id == vm.activeTab, detour = vm.pinnedDetour(tab), loading = vm.isLoading(tab.id), onReset = { vm.resetPinnedTab(tab) }, onClick = onClick)
+        } else {
+            PreviewTabRow(tab, vm.thumbnails[tab.id], tab.id == vm.activeTab, vm.isLoading(tab.id), onClick)
+        }
     }
 }
+
+/** A temporary tab with a picture of its page, so tabs that all show the same site can be told apart. */
+@Composable
+private fun PreviewTabRow(tab: TabItem, thumbnail: androidx.compose.ui.graphics.ImageBitmap?, selected: Boolean, loading: Boolean, onClick: () -> Unit) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(PreviewRowHeight)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) selectedTabBackground() else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(76.dp, 50.dp).clip(RoundedCornerShape(8.dp)).background(onSurface.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumbnail != null) {
+                androidx.compose.foundation.Image(thumbnail, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            } else {
+                Favicon(tab.url, tab.icon, 22.dp)
+            }
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Favicon(tab.url, tab.icon, 16.dp, loading = loading)
+                Text(
+                    tab.title.ifBlank { UrlInput.display(tab.url) },
+                    Modifier.padding(start = 8.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = sidebarText(),
+                    color = onSurface,
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                )
+            }
+            Text(UrlInput.display(tab.url), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private val PreviewRowHeight = 62.dp
 
 @Composable
 private fun TabRow(tab: TabItem, depth: Int, selected: Boolean, detour: TabItem? = null, loading: Boolean = false, onReset: () -> Unit = {}, onClick: () -> Unit) {
@@ -1087,64 +1123,16 @@ private fun HeldPreview(held: Held) {
 }
 
 @Composable
-private fun SidebarFooter(
-    spaces: List<Space>,
-    position: Float,
-    status: SyncStatus,
-    onPick: (Int) -> Unit,
-    onLibrary: () -> Unit,
-    spaceMenu: HoldMenuState,
-    menuFor: (Int) -> List<MenuAction>,
-    onPrivate: () -> Unit,
-    onRetry: () -> Unit,
-) {
+private fun SidebarFooter(status: SyncStatus, onLibrary: () -> Unit, onPrivate: () -> Unit, onRetry: () -> Unit) {
     val tint = MaterialTheme.colorScheme.onSurface
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onLibrary) { Icon(zenIcon("library"), "Library", Modifier.size(20.dp), tint = tint) }
-        val dots = rememberLazyListState()
-        val highlight = toolbarElementBackground()
-        LazyRow(
-            Modifier.weight(1f).drawBehind {
-                // One highlight slides between the icons with the pager, so it moves with the colours and pages.
-                val items = dots.layoutInfo.visibleItemsInfo
-                val x = SpaceHighlight.x(position) { i -> items.firstOrNull { it.index == i }?.offset } ?: return@drawBehind
-                val side = items.first().size.toFloat()
-                drawRoundRect(highlight, Offset(x, (size.height - side) / 2), Size(side, side), CornerRadius(SpaceDotCorner.toPx()))
-            },
-            state = dots,
-            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(spaces.size) { i ->
-                val selection = (1f - abs(position - i)).coerceIn(0f, 1f)
-                SpaceDot(spaces[i], selection, Modifier.holdMenu(spaceMenu) { menuFor(i) }) { onPick(i) }
-            }
-        }
+        Spacer(Modifier.weight(1f))
         // Sync runs on its own, like desktop; only a failure shows up here.
         if (status is SyncStatus.Failed) {
             IconButton(onClick = onRetry) { Icon(Icons.Default.Warning, "Sync failed: ${status.message}", Modifier.size(20.dp), tint = Color(0xFFFFB347)) }
         }
         IconButton(onClick = onPrivate) { Icon(zenIcon("privateBrowsing"), "Private tabs", Modifier.size(20.dp), tint = tint) }
-    }
-}
-
-private val SpaceDotCorner = 10.dp
-
-/** [selection] goes from 0 to 1 as the pager reaches this space, so the icon brightens with the swipe. */
-@Composable
-private fun SpaceDot(space: Space, selection: Float, modifier: Modifier, onClick: () -> Unit) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    val tint = onSurface.copy(alpha = onSurface.alpha * (0.5f + 0.5f * selection))
-    Box(
-        modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(SpaceDotCorner))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        ZenIconView(space.icon, 16.dp, tint) {
-            Box(Modifier.size(6.dp + 2.dp * selection).clip(RoundedCornerShape(50)).background(tint))
-        }
     }
 }
 

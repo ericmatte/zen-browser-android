@@ -317,7 +317,7 @@ fun BrowserScreen(vm: BrowserViewModel, dark: Boolean) {
                     ),
             ) {
                 if (library > 0f) {
-                    val theme = vm.space(vm.activeSpace)?.theme
+                    val theme = vm.themeSpace()?.theme
                     val spec = remember(theme, dark) { ZenGradient.spec(theme, dark) }
                     Box(Modifier.fillMaxSize().then(if (vm.privateMode) Modifier.background(PrivateBackdrop) else Modifier.zenSpaceBackground(spec)))
                 }
@@ -571,15 +571,19 @@ private fun PageView(vm: BrowserViewModel, sampleColor: Boolean, landscape: Bool
 
     LaunchedEffect(vm.captureRequest, sampleColor) {
         val view = geckoView ?: return@LaunchedEffect
-        if (!sampleColor) return@LaunchedEffect
+        val thumbnail = vm.wantsThumbnail()
+        if (!sampleColor && !thumbnail) return@LaunchedEffect
         delay(80)
         view.capturePixels().accept({ bitmap: Bitmap? ->
             if (bitmap == null) return@accept
             try {
                 val readable = bitmap.readable()
-                val row = IntArray(readable.width)
-                readable.getPixels(row, 0, readable.width, 0, 2.coerceAtMost(readable.height - 1), readable.width, 1)
-                vm.pageTopColor = PageColor.dominant(row)?.let { Color(it) }
+                if (sampleColor) {
+                    val row = IntArray(readable.width)
+                    readable.getPixels(row, 0, readable.width, 0, 2.coerceAtMost(readable.height - 1), readable.width, 1)
+                    vm.pageTopColor = PageColor.dominant(row)?.let { Color(it) }
+                }
+                if (thumbnail) vm.saveThumbnail(readable)
                 if (readable !== bitmap) readable.recycle()
             } finally {
                 bitmap.recycle()

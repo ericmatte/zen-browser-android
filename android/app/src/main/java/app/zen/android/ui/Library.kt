@@ -87,7 +87,7 @@ private fun dayLabel(time: Long, today: Long): String = when {
 @Composable
 fun LibraryScreen(vm: BrowserViewModel, dark: Boolean, onOpened: () -> Unit) {
     BackHandler { vm.showLibrary = false }
-    val theme = vm.space(vm.activeSpace)?.theme
+    val theme = vm.themeSpace()?.theme
     val spec = remember(theme, dark) { ZenGradient.spec(theme, dark) }
     val chrome = remember(theme, dark) { ZenGradient.chrome(theme, dark) }
     val text = Color(chrome.text)

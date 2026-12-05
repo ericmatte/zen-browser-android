@@ -40,12 +40,14 @@ The app reuses desktop code or ports it closely:
   keyboard); back again leaves the app. Leaving the search with nothing open
   returns to the tab used last (even after a restart), else the first
   temporary tab.
-- Sidebar: spaces (swipe between them, colours blend with the finger), pinned
-  tabs, folders, the "Clear" separator, temporary tabs at the bottom with
-  "New Tab" last, space switcher (hold a space for its menu). History opens
-  inside the sidebar, which grows full width like desktop's library.
-  Tap a space name to rename it (synced); tap its icon to fold pinned tabs.
-  Swipe a tab right to pin (or unpin). Swipe a temporary tab left to archive it at
+- Sidebar: one view. Every space is folded to one row; tap one to open it
+  (one at a time) and see its pinned tabs and folders; hold it to rename it
+  (synced). Below, the "Clear" separator and the temporary tabs, each with a
+  picture of its page, and "New Tab" last. History opens inside the sidebar,
+  which grows full width like desktop's library. The app wears the colours of
+  the space used last; Settings can give temporary tabs a fixed space's colours.
+  Swipe a tab right to pin it into the open space (else the space used last,
+  with Undo), or to unpin it. Swipe a temporary tab left to archive it at
   once; a notice at the bottom offers Undo (so does "Clear"); a
   pinned tab swiped left is unpinned. Hold an item
   for its menu; slide onto an entry and release, or move away to drag it
@@ -63,7 +65,7 @@ The app reuses desktop code or ports it closely:
 - Only pinned tabs, folders and spaces sync. Temporary (unpinned) tabs stay
   where they were opened: desktop's never show on the phone, and the phone's
   never reach desktop. The phone keeps one temporary list shared by every
-  space, fixed at the bottom while the spaces above swipe by; "Clear" empties it and unused ones close the next day by default (or after a chosen time). Pinning a
+  space, fixed at the bottom under the spaces; "Clear" empties it and unused ones close the next day by default (or after a chosen time). Pinning a
   phone tab syncs it into the space shown; unpinning a synced tab takes it off
   desktop and into the phone's list.
 - Sync runs on its own: at launch, on resume, when the sidebar opens, after

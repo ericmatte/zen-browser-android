@@ -61,9 +61,10 @@ data class Preferences(
     val microphone: SitePermission = SitePermission.ASK,
     val notifications: SitePermission = SitePermission.ASK,
     val tabCleanup: TabCleanup = TabCleanup.NEXT_DAY,
+    /** The space whose colours a temporary tab shows; null follows the space used last. */
+    val temporaryTabSpace: String? = null,
     val haptics: Boolean = true,
     val expandedFolders: Set<String> = emptySet(),
-    val collapsedSpaces: Set<String> = emptySet(),
 )
 
 class AppSettings(context: Context) {
@@ -85,10 +86,6 @@ class AppSettings(context: Context) {
 
     fun toggleFolder(id: String) = update {
         it.copy(expandedFolders = if (id in it.expandedFolders) it.expandedFolders - id else it.expandedFolders + id)
-    }
-
-    fun toggleSpaceCollapsed(uuid: String) = update {
-        it.copy(collapsedSpaces = if (uuid in it.collapsedSpaces) it.collapsedSpaces - uuid else it.collapsedSpaces + uuid)
     }
 
     fun setEssentials(list: List<TabItem>) {
@@ -132,9 +129,9 @@ class AppSettings(context: Context) {
         putString("notifications", p.notifications.name)
         putString("tabCleanup", p.tabCleanup.name)
         putBoolean("tabCleanupNextDay", true)
+        putString("temporaryTabSpace", p.temporaryTabSpace)
         putBoolean("haptics", p.haptics)
         putStringSet("expandedFolders", p.expandedFolders)
-        putStringSet("collapsedSpaces", p.collapsedSpaces)
     }
 
     private fun read(): Preferences {
@@ -164,9 +161,9 @@ class AppSettings(context: Context) {
                 // Every save writes all choices, so the old default was stored without anyone picking it.
                 if (it == TabCleanup.HALF_DAY && !prefs.contains("tabCleanupNextDay")) TabCleanup.NEXT_DAY else it
             },
+            temporaryTabSpace = prefs.getString("temporaryTabSpace", null),
             haptics = prefs.getBoolean("haptics", d.haptics),
             expandedFolders = prefs.getStringSet("expandedFolders", emptySet()).orEmpty().toSet(),
-            collapsedSpaces = prefs.getStringSet("collapsedSpaces", emptySet()).orEmpty().toSet(),
         )
     }
 
