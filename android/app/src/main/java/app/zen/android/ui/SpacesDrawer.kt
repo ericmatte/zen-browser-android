@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -822,9 +823,25 @@ private fun SpaceHeader(space: Space, collapsed: Boolean, gestures: SidebarGestu
             .padding(start = 6.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-            ZenIconView(space.icon, 18.dp, onSurface) {
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(onSurface))
+        val darkSidebar = LocalLightChrome.current
+        val colors = space.theme?.colors.orEmpty()
+        val ink = remember(colors, darkSidebar) { ZenGradient.spaceInk(colors, darkSidebar)?.let { Color(it) } } ?: onSurface
+        val chip = remember(colors, darkSidebar) { ZenGradient.spaceChip(colors, darkSidebar).map { Color(it) } }
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .then(
+                    when (chip.size) {
+                        0 -> Modifier
+                        1 -> Modifier.background(chip[0])
+                        else -> Modifier.background(Brush.linearGradient(chip))
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            ZenIconView(space.icon, 18.dp, ink) {
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(ink))
             }
         }
         if (editing) {
@@ -862,7 +879,7 @@ private fun SpaceHeader(space: Space, collapsed: Boolean, gestures: SidebarGestu
                 space.name,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
                 fontWeight = FontWeight.SemiBold,
-                color = onSurface,
+                color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 6.dp),

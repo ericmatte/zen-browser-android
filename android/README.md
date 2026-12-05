@@ -106,7 +106,7 @@ The app reuses desktop code or ports it closely:
   are saved on the phone (never for private tabs), so a tab reloaded after
   being dropped from memory, or after Android stopped the app, returns to the
   same spot with its back button intact.
-- Updates: new versions are GitHub releases tagged `android-vX.Y.Z`. The app
+- Updates: new versions are GitHub releases tagged `vX.Y.Z` (`android-vX.Y.Z` up to 0.7.21). The app
   asks GitHub twice a day; when a newer version is out, the ⋯ button gets an
   orange dot and its menu an "Update" entry that opens
   [Obtainium](https://github.com/ImranR98/Obtainium) (or the release page).
@@ -162,6 +162,6 @@ Releases stay for rollbacks. Each release also takes the newest stable
 GeckoView (see `CLAUDE.md`).
 
 ```sh
-gh release create android-vX.Y.Z ~/Documents/Projects/zen/release/zen-android-X.Y.Z-arm64.apk \
+gh release create vX.Y.Z ~/Documents/Projects/zen/release/zen-android-X.Y.Z-arm64.apk \
   --repo ericmatte/zen-browser-android --title "Zen Android X.Y.Z" --notes "…"
 ```
