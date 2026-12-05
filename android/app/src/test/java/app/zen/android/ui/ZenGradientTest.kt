@@ -62,20 +62,4 @@ class ZenGradientTest {
         assertEquals(ZenGradient.spec(ZenGradient.blankTheme(true), true), ZenGradient.spec(null, true))
         assertEquals(true, ZenGradient.chrome(null, dark = true).lightText)
     }
-
-    private fun rgbOf(c: Long) = doubleArrayOf(((c shr 16) and 0xFF).toDouble(), ((c shr 8) and 0xFF).toDouble(), (c and 0xFF).toDouble())
-
-    @Test
-    fun `a pale gradient still gives a readable space name on both sidebars`() {
-        val peach = listOf(0xFFFFD8C2, 0xFFFFF1A8)
-        val onLight = ZenGradient.spaceInk(peach, darkBackground = false)!!
-        val onDark = ZenGradient.spaceInk(peach, darkBackground = true)!!
-        assert(ZenGradient.contrastRatio(rgbOf(onLight), doubleArrayOf(243.0, 241.0, 246.0)) >= 4.5)
-        assert(ZenGradient.contrastRatio(rgbOf(onDark), doubleArrayOf(28.0, 27.0, 32.0)) >= 4.5)
-    }
-
-    @Test
-    fun `a space without colours has no ink`() {
-        assertNull(ZenGradient.spaceInk(emptyList(), darkBackground = false))
-    }
 }

@@ -159,21 +159,22 @@ fun SpacesSidebar(
     val gestures = remember { SidebarGestures() }
     var renaming by remember { mutableStateOf<FolderItem?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    // Every space starts folded; one opens at a time, and opening it makes it the space used last.
-    var openSpace by remember { mutableStateOf<String?>(null) }
+    // One space opens at a time and stays open until folded; opening it makes it the space used last.
+    val openSpace = vm.openSpace
     val open = spaces.firstOrNull { it.uuid == openSpace }
     LaunchedEffect(open) { if (open == null) gestures.listRect = Rect.Zero }
     fun toggle(space: Space) {
-        openSpace = if (openSpace == space.uuid) null else space.uuid
-        if (openSpace != null) vm.activeSpace = space.uuid
+        val next = if (openSpace == space.uuid) null else space.uuid
+        vm.setOpenSpace(next)
+        if (next != null) vm.activeSpace = space.uuid
     }
 
     val shown = open ?: vm.themeSpace()
     val theme = shown?.theme
     val spec = remember(theme, dark) { ZenGradient.spec(theme, dark) }
     val chrome = remember(theme, dark) { ZenGradient.chrome(theme, dark) }
-    val text = Color(chrome.text)
-    val accent = Color(chrome.accent)
+    val text by androidx.compose.animation.animateColorAsState(Color(chrome.text), tween(400), label = "sidebarText")
+    val accent by androidx.compose.animation.animateColorAsState(Color(chrome.accent), tween(400), label = "sidebarAccent")
     val backdrop = Color(spec.stops[spec.stops.size / 2].second)
     val sidebarColors = MaterialTheme.colorScheme.copy(
         onSurface = text,
@@ -185,7 +186,7 @@ fun SpacesSidebar(
     val menuFor = { space: Space ->
         listOfNotNull(
             MenuAction("edit", "Rename Space") {
-                openSpace = space.uuid
+                vm.setOpenSpace(space.uuid)
                 gestures.renameSpace = space.uuid
             },
             MenuAction("plus", "New Tab") {
@@ -217,7 +218,9 @@ fun SpacesSidebar(
             }
             .closesReveal(gestures.reveal),
     ) {
-        Box(Modifier.matchParentSize().zenSpaceBackground(spec))
+        androidx.compose.animation.Crossfade(spec, Modifier.matchParentSize(), animationSpec = tween(400), label = "sidebarBackground") {
+            Box(Modifier.fillMaxSize().zenSpaceBackground(it))
+        }
 
         MaterialTheme(colorScheme = sidebarColors, typography = MaterialTheme.typography) {
             CompositionLocalProvider(LocalLightChrome provides chrome.lightText, LocalRowBackdrop provides backdrop) {
@@ -823,25 +826,10 @@ private fun SpaceHeader(space: Space, collapsed: Boolean, gestures: SidebarGestu
             .padding(start = 6.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val darkSidebar = LocalLightChrome.current
-        val colors = space.theme?.colors.orEmpty()
-        val ink = remember(colors, darkSidebar) { ZenGradient.spaceInk(colors, darkSidebar)?.let { Color(it) } } ?: onSurface
-        val chip = remember(colors, darkSidebar) { ZenGradient.spaceChip(colors, darkSidebar).map { Color(it) } }
-        Box(
-            Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .then(
-                    when (chip.size) {
-                        0 -> Modifier
-                        1 -> Modifier.background(chip[0])
-                        else -> Modifier.background(Brush.linearGradient(chip))
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            ZenIconView(space.icon, 18.dp, ink) {
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(ink))
+        val aura = remember(space.theme) { space.theme?.colors.orEmpty().map { Color(it) } }
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).spaceAura(aura), contentAlignment = Alignment.Center) {
+            ZenIconView(space.icon, 18.dp, onSurface) {
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(onSurface))
             }
         }
         if (editing) {
@@ -879,7 +867,7 @@ private fun SpaceHeader(space: Space, collapsed: Boolean, gestures: SidebarGestu
                 space.name,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
                 fontWeight = FontWeight.SemiBold,
-                color = ink,
+                color = onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 6.dp),
@@ -963,6 +951,7 @@ private fun SwipeTab(vm: BrowserViewModel, tab: TabItem, spaceUuid: String, dept
             SwipeAction("archive", "Archive tab", DestructiveRed, slidesOut = true) { vm.archiveTab(tab.id) }
         },
         modifier = Modifier.onGloballyPositioned { gestures.hitRects[tab.id] = it.boundsInRoot() to HeldTab(tab, spaceUuid, it.boundsInRoot()) },
+        unfolds = tab.id in vm.returning,
     ) {
         val onClick = {
             vm.selectTab(tab)
@@ -1196,5 +1185,15 @@ fun ZenLogo(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorSch
         listOf(300f to 54f, 200f to 38.5f, 115f to 23f).forEach { (r, w) ->
             drawCircle(color, radius = (r - w / 2) * unit, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * unit))
         }
+    }
+}
+
+/** Soft glows of the space's colours behind its icon, each from its own corner, instead of a hard diagonal gradient. */
+private fun Modifier.spaceAura(colors: List<Color>): Modifier = if (colors.isEmpty()) this else drawBehind {
+    val spots = listOf(Offset(0.2f, 0.2f), Offset(0.85f, 0.8f), Offset(0.2f, 0.9f), Offset(0.85f, 0.15f))
+    drawRect(colors.first().copy(alpha = 0.22f))
+    colors.take(spots.size).forEachIndexed { i, c ->
+        val at = Offset(size.width * spots[i].x, size.height * spots[i].y)
+        drawCircle(Brush.radialGradient(listOf(c.copy(alpha = 0.75f), c.copy(alpha = 0f)), center = at, radius = size.minDimension * 0.85f), radius = size.minDimension * 0.85f, center = at)
     }
 }

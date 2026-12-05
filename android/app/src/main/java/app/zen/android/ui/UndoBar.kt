@@ -26,7 +26,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.abs
+import kotlin.math.sign
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val UNDO_MILLIS = 5_000L
 
@@ -39,17 +53,50 @@ fun UndoBar(vm: BrowserViewModel, modifier: Modifier) {
     if (closed != null) shown = closed
     AnimatedVisibility(
         closed != null,
-        modifier = modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
+        // Sits above the address bar instead of covering it.
+        modifier = modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = BarHeight + barBottomMargin() + 12.dp),
         enter = slideInVertically { it } + fadeIn(),
         exit = slideOutVertically { it } + fadeOut(),
     ) {
         val notice = shown ?: return@AnimatedVisibility
         val first = notice.tabs.first()
+        val drag = remember(notice) { Animatable(Offset.Zero, Offset.VectorConverter) }
+        val scope = rememberCoroutineScope()
+        var width by remember { mutableIntStateOf(1) }
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.inverseSurface,
             shadowElevation = 8.dp,
-            modifier = Modifier.widthIn(max = 520.dp),
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .onSizeChanged { width = it.width }
+                .graphicsLayer {
+                    translationX = drag.value.x
+                    translationY = drag.value.y
+                    alpha = 1f - (maxOf(abs(drag.value.x) / width, drag.value.y / (size.height * 1.5f))).coerceIn(0f, 0.9f)
+                }
+                .pointerInput(notice) {
+                    detectDragGestures(
+                        onDrag = { change, amount ->
+                            change.consume()
+                            scope.launch { drag.snapTo(Offset(drag.value.x + amount.x, (drag.value.y + amount.y).coerceAtLeast(0f))) }
+                        },
+                        onDragEnd = {
+                            scope.launch {
+                                val (x, y) = drag.value
+                                when {
+                                    abs(x) > width * 0.3f -> drag.animateTo(Offset(sign(x) * width * 1.2f, y), tween(180))
+                                    y > size.height * 0.6f -> drag.animateTo(Offset(x, size.height * 2.5f), tween(180))
+                                    else -> {
+                                        drag.animateTo(Offset.Zero, spring(dampingRatio = 0.8f))
+                                        return@launch
+                                    }
+                                }
+                                vm.dismissUndo()
+                            }
+                        },
+                    )
+                },
         ) {
             Row(Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Favicon(first.url, first.icon, 18.dp)

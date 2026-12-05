@@ -809,10 +809,28 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         closeTabs(ids, keepState = true)
     }
 
+    /** The sidebar's expanded space, kept until the person folds it, across drawer closes and launches. */
+    var openSpace by mutableStateOf(settings.string("openSpace"))
+        private set
+
+    fun setOpenSpace(uuid: String?) {
+        openSpace = uuid
+        settings.putString("openSpace", uuid)
+    }
+
+    /** Tabs just brought back by Undo, so their rows grow back into the sidebar. */
+    var returning by mutableStateOf<Set<String>>(emptySet())
+        private set
+
     fun undo() {
         val notice = undoNotice ?: return
         undoNotice = null
+        returning = notice.tabs.map { it.id }.toSet()
         notice.undo()
+        viewModelScope.launch {
+            delay(1_000)
+            returning = emptySet()
+        }
     }
 
     fun dismissUndo() {

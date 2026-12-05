@@ -87,36 +87,6 @@ object ZenGradient {
         return hslToRgb(h, minOf(1.0, s + 0.3), l * 0.4 + target * 0.6)
     }
 
-    private val LIGHT_SIDEBAR = rgb(243.0, 241.0, 246.0)
-    private val DARK_SIDEBAR = rgb(28.0, 27.0, 32.0)
-    private const val INK_CONTRAST = 4.5
-
-    /**
-     * The space's own colour for its icon and name: the gradient stop that reads best on the sidebar,
-     * pushed darker (or lighter on a dark sidebar) until it is readable, so pale peach or yellow still works.
-     */
-    fun spaceInk(colors: List<Long>, darkBackground: Boolean): Long? {
-        if (colors.isEmpty()) return null
-        val bg = if (darkBackground) DARK_SIDEBAR else LIGHT_SIDEBAR
-        val best = colors.map { fromArgb(it) }.maxBy { contrastRatio(it, bg) }
-        var (h, sat, l) = rgbToHsl(best)
-        var ink = best
-        repeat(40) {
-            if (contrastRatio(ink, bg) >= INK_CONTRAST) return argb(ink)
-            l = if (darkBackground) minOf(1.0, l + 0.025) else maxOf(0.0, l - 0.025)
-            ink = hslToRgb(h, sat, l)
-        }
-        return argb(ink)
-    }
-
-    /** The space's gradient made pale enough to sit behind its icon on either sidebar. */
-    fun spaceChip(colors: List<Long>, darkBackground: Boolean): List<Long> {
-        val alpha = ((if (darkBackground) 0.32 else 0.24) * 255).roundToInt().toLong() shl 24
-        return colors.map { (it and 0x00FFFFFFL) or alpha }
-    }
-
-    private fun fromArgb(c: Long): Rgb = rgb(((c shr 16) and 0xFF).toDouble(), ((c shr 8) and 0xFF).toDouble(), (c and 0xFF).toDouble())
-
     private fun rgbToHsl(c: Rgb): Triple<Double, Double, Double> {
         val r = c[0] / 255
         val g = c[1] / 255

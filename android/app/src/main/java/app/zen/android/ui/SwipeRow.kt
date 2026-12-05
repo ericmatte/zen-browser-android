@@ -90,12 +90,15 @@ fun SwipeRow(
     commitStart: SwipeAction?,
     commitEnd: SwipeAction?,
     modifier: Modifier = Modifier,
+    unfolds: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val revealPx = with(LocalDensity.current) { RevealButtonWidth.toPx() }
     val offset = remember(key) { Animatable(0f) }
-    val fold = remember(key) { Animatable(1f) }
+    // A row brought back by Undo grows into place instead of popping in.
+    val fold = remember(key) { Animatable(if (unfolds) 0f else 1f) }
+    LaunchedEffect(key) { if (fold.value < 1f && offset.value == 0f) fold.animateTo(1f, tween(260)) }
     var width by remember { mutableIntStateOf(1) }
     var wasRevealed by remember { mutableStateOf(false) }
     val settle = spring<Float>(dampingRatio = 0.85f, stiffness = 500f)
