@@ -622,7 +622,8 @@ private fun SpacePage(
 private class SidebarScroll(val state: ScrollState, val viewport: () -> Rect)
 
 /** Lists inside the sidebar scroll show every row: a bound this tall only keeps lazy layout from refusing the unbounded column. */
-private val WholeList = 100_000.dp
+// Constraints cannot hold more than ~262k px, so this stays far below that on any screen density.
+internal val WholeList = 10_000.dp
 
 /**
  * The phone's temporary tabs are one list shared by every space, so they sit
