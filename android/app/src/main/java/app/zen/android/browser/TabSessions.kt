@@ -1,5 +1,8 @@
 package app.zen.android.browser
 
+import android.os.SystemClock
+import android.os.Looper
+import android.os.Handler
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -236,6 +239,24 @@ class TabSessions(
     private val keepsState: (String) -> Boolean = { true },
 ) {
     private val snapshots = mutableMapOf<String, TabSnapshot>()
+    private val loadStartedAt = mutableMapOf<String, Long>()
+    private val loadEnds = mutableMapOf<String, Runnable>()
+
+    private fun scheduleLoadEnd(tabId: String, painted: Boolean) {
+        val started = loadStartedAt[tabId] ?: return
+        val now = SystemClock.uptimeMillis()
+        cancelLoadEnd(tabId)
+        val end = Runnable {
+            loadEnds.remove(tabId)
+            if (loads.reset(tabId)) events.onLoadingChange(tabId, false)
+        }
+        loadEnds[tabId] = end
+        main.postAtTime(end, LoadDeadline.at(started, if (painted) now else null))
+    }
+
+    private fun cancelLoadEnd(tabId: String) {
+        loadEnds.remove(tabId)?.let(main::removeCallbacks)
+    }
     private val latestScroll = mutableMapOf<String, Int>()
     private val scrollFlushes = mutableSetOf<String>()
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -400,6 +421,7 @@ class TabSessions(
             }
         }
         session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onFirstContentfulPaint(session: GeckoSession) = scheduleLoadEnd(tabId, painted = true)
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 title?.let { events.onTitle(tabId, it) }
             }
@@ -429,10 +451,15 @@ class TabSessions(
             }
             override fun onPageStart(session: GeckoSession, url: String) {
                 if (loads.start(tabId)) events.onLoadingChange(tabId, true)
+                loadStartedAt[tabId] = SystemClock.uptimeMillis()
+                scheduleLoadEnd(tabId, painted = false)
                 events.onPageStart(tabId)
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
-                if (loads.stop(tabId)) events.onLoadingChange(tabId, false)
+                if (loads.stop(tabId)) {
+                    events.onLoadingChange(tabId, false)
+                    cancelLoadEnd(tabId)
+                }
                 pendingScroll.remove(tabId)?.let { y ->
                     session.panZoomController.scrollTo(ScreenLength.zero(), ScreenLength.fromPixels(y.toDouble()), PanZoomController.SCROLL_BEHAVIOR_AUTO)
                 }

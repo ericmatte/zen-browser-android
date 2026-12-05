@@ -302,6 +302,7 @@ private fun AddressBar(
         tint = if (vm.privateMode) PrivateTint else null,
         solidity = dock,
     ) {
+        if (!editing && !finding) LoadLine(vm.loading, vm.progress, accent, Modifier.align(Alignment.BottomCenter))
         Row(Modifier.fillMaxSize().padding(horizontal = lerp(0.dp, 6.dp, dock)), verticalAlignment = Alignment.CenterVertically) {
             if (finding) {
                 FindContent(vm)
@@ -472,7 +473,7 @@ private fun SwipingIdentity(vm: BrowserViewModel, swipe: PageSwipe, modifier: Mo
             vm.secure,
             vm.title.ifBlank { UrlInput.display(vm.url) }.ifEmpty { "Search or enter address" },
             showIcon = vm.hasPage,
-            loading = vm.loading,
+            loading = false,
             spinning = vm.reloading,
             onIcon = vm::openSiteInfo,
             modifier = Modifier.graphicsLayer {
@@ -1180,4 +1181,19 @@ private fun RowScope.FindContent(vm: BrowserViewModel) {
     IconButton(modifier = Modifier.pressScale(), onClick = { vm.find(vm.findQuery.orEmpty()) }) { Icon(Icons.Default.KeyboardArrowDown, "Next", tint = onSurface) }
     IconButton(modifier = Modifier.pressScale(), onClick = vm::endFind) { Icon(zenIcon("close"), "Close find", Modifier.size(16.dp), tint = onSurface) }
     LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+/** A thin line along the bar's bottom edge that follows the real progress, then fills and fades when the page is ready. */
+@Composable
+private fun LoadLine(loading: Boolean, progress: Int, color: Color, modifier: Modifier) {
+    val width by androidx.compose.animation.core.animateFloatAsState(
+        if (loading) (progress / 100f).coerceIn(0.08f, 0.95f) else 1f,
+        tween(if (loading) 400 else 200),
+        label = "loadWidth",
+    )
+    val alpha by androidx.compose.animation.core.animateFloatAsState(if (loading) 1f else 0f, tween(if (loading) 120 else 450, delayMillis = if (loading) 0 else 150), label = "loadAlpha")
+    if (alpha == 0f) return
+    Box(modifier.fillMaxWidth().height(2.5.dp).padding(horizontal = 18.dp).graphicsLayer { this.alpha = alpha }) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(width).background(color, RoundedCornerShape(2.dp)))
+    }
 }
