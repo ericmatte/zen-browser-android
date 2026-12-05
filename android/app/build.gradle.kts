@@ -20,8 +20,8 @@ android {
         applicationId = "app.zen.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 44
-        versionName = "0.7.22"
+        versionCode = 45
+        versionName = "0.7.23"
     }
 
     signingConfigs {
