@@ -383,7 +383,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         return Release(version, page).takeIf { Updates.isNewer(version, app.zen.android.BuildConfig.VERSION_NAME) }
     }
 
-    /** At most twice a day unless [force]d; one anonymous request to GitHub's public API. */
+    /** At most once a week unless [force]d; one anonymous request to GitHub's public API. */
     fun checkForUpdates(force: Boolean = false) {
         val last = settings.string("updateChecked")?.toLongOrNull() ?: 0L
         if (!force && System.currentTimeMillis() - last < Updates.CHECK_EVERY_MILLIS) return

@@ -95,7 +95,6 @@ class MainActivity : ComponentActivity(), ActivityBridge {
         super.onStart()
         vm.onAppReturned()
         vm.startSyncLoop()
-        vm.checkForUpdates()
     }
 
     override fun onStop() {

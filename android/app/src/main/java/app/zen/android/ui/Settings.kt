@@ -39,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,7 @@ fun SettingsScreen(vm: BrowserViewModel, dark: Boolean) {
 
 @Composable
 private fun SettingsContent(vm: BrowserViewModel, dark: Boolean) {
+    LaunchedEffect(Unit) { vm.checkForUpdates() }
     BackHandler { vm.showSettings = false }
     val prefs by vm.settings.state.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
@@ -193,7 +195,7 @@ private fun SettingsContent(vm: BrowserViewModel, dark: Boolean) {
                     if (update != null) {
                         LinkRow("Zen ${update.version} is available", if (obtainium) "Update with Obtainium" else "Download it from GitHub", UpdateOrange) { installUpdate(context, vm, update) }
                     } else {
-                        LinkRow(if (vm.checkingUpdates) "Checking…" else "Check for updates", "You have ${BuildConfig.VERSION_NAME}. Zen also checks twice a day.") { vm.checkForUpdates(force = true) }
+                        LinkRow(if (vm.checkingUpdates) "Checking…" else "Check for updates", "You have ${BuildConfig.VERSION_NAME}. Zen also checks weekly when Settings opens.") { vm.checkForUpdates(force = true) }
                     }
                     if (!obtainium) {
                         LinkRow("Get Obtainium", "Zen is not on the Play Store. Obtainium installs each new version for you.") {

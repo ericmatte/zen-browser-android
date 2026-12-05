@@ -17,7 +17,8 @@ object Updates {
     const val REPO_URL = "https://github.com/ericmatte/zen-browser-android"
     private const val LATEST_API = "https://api.github.com/repos/ericmatte/zen-browser-android/releases/latest"
     private val TAG_PREFIXES = listOf("android-v", "v")
-    const val CHECK_EVERY_MILLIS = 12 * 60 * 60 * 1000L
+    // Weekly, and only when Settings opens: GitHub's anonymous limit is shared with Obtainium on the same connection.
+    const val CHECK_EVERY_MILLIS = 7 * 24 * 60 * 60 * 1000L
 
     /** Obtainium's "add app" link, prefilled with this repository. */
     const val OBTAINIUM_ADD = "obtainium://add/$REPO_URL"
