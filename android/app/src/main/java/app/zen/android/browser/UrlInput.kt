@@ -64,6 +64,8 @@ object UrlInput {
         (0 until list.length()).map { list.getString(it) }.filter { it.isNotBlank() }.take(limit)
     }.getOrDefault(emptyList())
 
-    fun display(url: String): String =
-        url.removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/').ifEmpty { url }
+    /** The address without scheme, "www." or trailing slash. */
+    fun bare(url: String): String = url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+
+    fun display(url: String): String = bare(url).substringBefore('/').ifEmpty { url }
 }

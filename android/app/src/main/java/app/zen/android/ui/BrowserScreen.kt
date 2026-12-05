@@ -564,7 +564,7 @@ private fun PageView(vm: BrowserViewModel, sampleColor: Boolean, landscape: Bool
         if (!vm.hasPage || vm.privateMode) return@LifecycleEventEffect
         view.capturePixels().accept({ bitmap: Bitmap? ->
             if (bitmap == null) return@accept
-            val readable = if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
+            val readable = bitmap.readable()
             vm.saveSnapshot(readable)
         }, { null })
     }
@@ -576,7 +576,7 @@ private fun PageView(vm: BrowserViewModel, sampleColor: Boolean, landscape: Bool
         view.capturePixels().accept({ bitmap: Bitmap? ->
             if (bitmap == null) return@accept
             try {
-                val readable = if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
+                val readable = bitmap.readable()
                 val row = IntArray(readable.width)
                 readable.getPixels(row, 0, readable.width, 0, 2.coerceAtMost(readable.height - 1), readable.width, 1)
                 vm.pageTopColor = PageColor.dominant(row)?.let { Color(it) }

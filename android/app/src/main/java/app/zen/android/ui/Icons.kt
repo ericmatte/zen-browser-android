@@ -139,7 +139,7 @@ object Favicons {
     /** Measured once per bitmap; favicons are small (at most 64 px), so this stays cheap. */
     @Synchronized
     fun luminance(image: ImageBitmap): Float? = tones[image] ?: run {
-        val bitmap = image.asAndroidBitmap().let { if (it.config == android.graphics.Bitmap.Config.HARDWARE) it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else it }
+        val bitmap = image.asAndroidBitmap().readable()
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         app.zen.android.browser.FaviconTone.luminance(pixels)?.also { tones[image] = it }
@@ -239,7 +239,7 @@ fun rememberFaviconAccent(url: String, dataIcon: String?): Color? {
     LaunchedEffect(url, dataIcon) {
         val bitmap = Favicons.load(context, url, dataIcon) ?: return@LaunchedEffect
         accent = withContext(Dispatchers.Default) {
-            val android = bitmap.asAndroidBitmap().let { if (it.config == android.graphics.Bitmap.Config.HARDWARE) it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else it }
+            val android = bitmap.asAndroidBitmap().readable()
             val pixels = IntArray(android.width * android.height)
             android.getPixels(pixels, 0, android.width, 0, 0, android.width, android.height)
             app.zen.android.browser.PageColor.accent(pixels)?.let { Color(it) }

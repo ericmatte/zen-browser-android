@@ -322,10 +322,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     private fun markSeen(vararg ids: String) {
         val now = System.currentTimeMillis()
         ids.filter { it != NO_TAB && !isPrivateTab(it) }.forEach { lastSeen[it] = now }
-        saveLastSeen()
     }
 
-    private fun saveLastSeen() = settings.putString("lastSeen", TabCleanupRule.encode(lastSeen))
+    /** Written when the app leaves the screen rather than on every tab switch: each write rewrites the whole prefs file. */
+    fun saveLastSeen() = settings.putString("lastSeen", TabCleanupRule.encode(lastSeen))
 
     /** Once: temporary tabs earlier versions synced stay on desktop, and the phone keeps its own copies. */
     private fun migrateTemporaryTabs() {
@@ -1359,7 +1359,6 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         val body = response.body
         val start = DownloadItem(UUID.randomUUID().toString(), name, mime, null, total, 0, DownloadStatus.RUNNING, System.currentTimeMillis(), response.uri)
         if (body == null) {
-            runCatching { body?.close() }
             putDownload(start.copy(status = DownloadStatus.FAILED))
             message = "Download failed"
             return

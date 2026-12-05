@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity(), ActivityBridge {
 
     override fun onStop() {
         vm.stopSyncLoop()
+        vm.saveLastSeen()
         super.onStop()
     }
 
