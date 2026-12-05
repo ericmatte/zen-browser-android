@@ -42,6 +42,17 @@ class SpacesModelTest {
     )
 
     @Test
+    fun `a folder or split record without data is skipped instead of crashing`() {
+        val broken = stateOf(
+            space("s1", "Work", "f1", "sp1", "t1"),
+            JSONObject().put("id", "f1").put("kind", Kind.FOLDER),
+            JSONObject().put("id", "sp1").put("kind", Kind.SPLIT),
+            tab("t1", "https://a.com", workspace = "s1"),
+        )
+        assertEquals(listOf("t1"), broken.spaces().single().items.map { it.id })
+    }
+
+    @Test
     fun `spaces follow the desktop layout order and nest folders`() {
         val spaces = desktop.spaces()
         assertEquals(listOf("Personal", "Work"), spaces.map { it.name })

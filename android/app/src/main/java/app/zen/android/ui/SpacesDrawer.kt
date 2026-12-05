@@ -460,7 +460,7 @@ private fun EssentialsGrid(vm: BrowserViewModel, essentials: List<TabItem>, gest
                     }
                     val dropInList = gestures.dragging && gestures.listRect.contains(gestures.pointer)
                     gestures.release()?.invoke()
-                    if (dropInList) vm.activeSpace?.let { vm.essentialToSpace(target.tab, it) }
+                    if (dropInList && vm.activeSpace != null) vm.essentialToSpace(target.tab)
                 }
             },
     ) {

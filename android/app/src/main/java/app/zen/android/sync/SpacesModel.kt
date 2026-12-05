@@ -233,7 +233,7 @@ class SpacesState(val records: Map<String, JSONObject> = emptyMap()) {
             when (kind(id)) {
                 Kind.TAB -> listOfNotNull(tab(id))
                 Kind.FOLDER -> {
-                    val d = data(id)!!
+                    val d = data(id) ?: return@flatMap emptyList()
                     listOf(
                         FolderItem(
                             id,
@@ -243,7 +243,7 @@ class SpacesState(val records: Map<String, JSONObject> = emptyMap()) {
                         )
                     )
                 }
-                Kind.SPLIT -> data(id)!!.optJSONArray("tabs").strings().mapNotNull { tab(it) }
+                Kind.SPLIT -> data(id)?.optJSONArray("tabs").strings().mapNotNull { tab(it) }
                 else -> emptyList()
             }
         }

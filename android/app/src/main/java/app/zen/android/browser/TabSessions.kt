@@ -243,8 +243,10 @@ class TabSessions(
     private val states = TabStateStore(java.io.File(context.filesDir, "tabstate"), java.util.concurrent.Executors.newSingleThreadExecutor())
 
     private val loads = LoadCounter()
+    private val crashedAt = mutableMapOf<String, Long>()
     private val live = LinkedHashMap<String, GeckoSession>(16, 0.75f, true)
     private val desktopMode = mutableSetOf<String>()
+    private var active: String? = null
 
     fun obtain(tabId: String, url: String): GeckoSession {
         live[tabId]?.let { return it }
@@ -286,6 +288,7 @@ class TabSessions(
     }
 
     fun setActive(tabId: String) {
+        active = tabId
         live.forEach { (id, session) -> session.setActive(id == tabId) }
     }
 
@@ -330,7 +333,8 @@ class TabSessions(
 
     private fun trim(keep: String) {
         while (live.count { !isPrivateTab(it.key) } > maxLive) {
-            val eldest = live.keys.firstOrNull { it != keep && !isPrivateTab(it) } ?: return
+            // The page on screen is never the one evicted, even when background tabs were touched after it.
+            val eldest = live.keys.firstOrNull { it != keep && it != active && !isPrivateTab(it) } ?: return
             close(eldest)
         }
     }
@@ -407,12 +411,22 @@ class TabSessions(
 
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) = events.onDownload(tabId, response)
 
-            override fun onCrash(session: GeckoSession) = lose(tabId, session)
+            override fun onCrash(session: GeckoSession) {
+                // A page that crashes on every load would otherwise reload forever; it reopens once a minute at most.
+                val now = android.os.SystemClock.elapsedRealtime()
+                val again = now - (crashedAt[tabId] ?: Long.MIN_VALUE / 2) < 60_000
+                crashedAt[tabId] = now
+                if (again) close(tabId) else lose(tabId, session)
+            }
 
             override fun onKill(session: GeckoSession) = lose(tabId, session)
         }
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onProgressChange(session: GeckoSession, progress: Int) = events.onProgress(tabId, progress)
+            override fun onProgressChange(session: GeckoSession, progress: Int) {
+                // A full bar means done even if Gecko skipped a stop, so the spinner can never stay on forever.
+                if (progress >= 100 && loads.reset(tabId)) events.onLoadingChange(tabId, false)
+                events.onProgress(tabId, progress)
+            }
             override fun onPageStart(session: GeckoSession, url: String) {
                 if (loads.start(tabId)) events.onLoadingChange(tabId, true)
                 events.onPageStart(tabId)

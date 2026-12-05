@@ -259,6 +259,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     private val backHistory = mutableMapOf<String, Boolean>()
     private val forwardHistory = mutableMapOf<String, Boolean>()
     private var lastScrollY = 0
+    private val scrollOffsets = mutableMapOf<String, Int>()
     private var scrollSettle: Job? = null
     private var pendingLogin: PendingLogin? = null
     private var syncLoop: Job? = null
@@ -417,7 +418,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         reloading = false
         loading = loadingTabs.containsKey(tabId)
         chromeVisible = true
-        lastScrollY = 0
+        lastScrollY = scrollOffsets[tabId] ?: 0
         endFind()
         if (!isPrivateTab(tabId)) {
             lastNormalTab = TabItem(tabId, url, titles[tabId] ?: url, false)
@@ -562,9 +563,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     }
 
     /** Text typed in the launcher opens in a new tab of the current space, like desktop's new-tab search. */
-    fun launch(input: String) {
+    /** A search suggestion the user picked is a search, even when an open tab matches its text. */
+    fun launch(input: String, switchToOpenTab: Boolean = true) {
         if (input.isBlank()) return closeLauncher()
-        if (switchTo(input)) return
+        if (switchToOpenTab && switchTo(input)) return
         rememberSearch(input)
         clearSuggestions()
         launcherOpen = false
@@ -576,7 +578,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         when (suggestion) {
             is Suggestion.OpenTab -> selectTab(suggestion.tab)
             is Suggestion.Visited -> if (inNewTab) newTab(suggestion.visit.url) else navigate(suggestion.visit.url)
-            is Suggestion.Search -> if (inNewTab) launch(suggestion.text) else navigate(suggestion.text)
+            is Suggestion.Search -> if (inNewTab) launch(suggestion.text, switchToOpenTab = false) else navigate(suggestion.text, switchToOpenTab = false)
         }
         launcherOpen = false
     }
@@ -601,8 +603,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         return true
     }
 
-    fun navigate(input: String) {
-        if (switchTo(input)) return
+    fun navigate(input: String, switchToOpenTab: Boolean = true) {
+        if (switchToOpenTab && switchTo(input)) return
         val target = UrlInput.resolve(input, settings.state.value.searchEngine)
         rememberSearch(input)
         if (!hasPage) return newTab(target)
@@ -697,7 +699,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
             volumeBeforePrivate = null
             privateMode = false
             applyThemeMode(settings.state.value.themeMode)
-            val back = lastNormalTab ?: space(activeSpace)?.tabs?.firstOrNull()
+            // Tab cleanup or a sync may have closed the tab left for private mode while it was away.
+            val back = lastNormalTab?.id?.let(::openTab) ?: space(activeSpace)?.tabs?.firstOrNull()
             if (back != null) selectTab(back) else selectTab(SCRATCH_TAB, home)
         } else {
             privateMode = true
@@ -767,6 +770,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         urls.remove(tabId)
         titles.remove(tabId)
         backHistory.remove(tabId)
+        scrollOffsets.remove(tabId)
         forwardHistory.remove(tabId)
     }
 
@@ -871,8 +875,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         forget(id)
     }
 
-    /** Drops an essential back into a space as a new synced tab. */
-    fun essentialToSpace(essential: TabItem, spaceUuid: String) {
+    /** Drops an essential back among the temporary tabs, which every space shows. */
+    fun essentialToSpace(essential: TabItem) {
         val wasActive = activeTab == essential.id
         val url = urls[essential.id] ?: essential.url
         val title = titles[essential.id] ?: essential.title
@@ -1202,6 +1206,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     }
 
     override fun onPageStart(tabId: String) {
+        scrollOffsets.remove(tabId)
         if (tabId == activeTab) {
             chromeVisible = true
             lastScrollY = 0
@@ -1262,6 +1267,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     }
 
     override fun onScroll(tabId: String, scrollY: Int) {
+        scrollOffsets[tabId] = scrollY
         if (tabId != activeTab) return
         val delta = scrollY - lastScrollY
         lastScrollY = scrollY
