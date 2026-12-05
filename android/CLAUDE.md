@@ -7,7 +7,7 @@
 3. Delete the old APKs in `~/Documents/Projects/zen/release/`, then copy the new one there as `zen-android-X.Y.Z-arm64.apk`.
    Only the newest APK is kept locally. Old GitHub Releases stay: they cost nothing and allow a rollback.
 4. Update `README.md`, commit and push (never force).
-5. `gh release create android-vX.Y.Z <apk> --repo ericmatte/zen-browser-android --target <sha> --title "Zen Android X.Y.Z" --notes "…"`.
+5. Tag `vX.Y.Z` (Obtainium shows the tag as the version; `android-v` was dropped after 0.7.21). `gh release create vX.Y.Z <apk> --repo ericmatte/zen-browser-android --target <sha> --title "Zen Android X.Y.Z" --notes "…"`.
 
 ## GeckoView upgrades
 

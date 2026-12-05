@@ -12,7 +12,8 @@ cd "$repo" || exit 0
 
 # Releases are tagged on GitHub by gh, so local tags lag behind.
 git fetch -q --tags origin 2>/dev/null
-last_tag=$(git tag -l 'android-v*' --sort=-v:refname | head -1)
+# Tags were android-vX.Y.Z up to 0.7.21, vX.Y.Z after.
+last_tag=$(git tag -l 'android-v*' 'v[0-9]*' --sort=-creatordate | head -1)
 unreleased=$(git log --oneline "${last_tag:-HEAD}..HEAD" -- android 2>/dev/null | head -1)
 dirty=$(git status --porcelain -- android 2>/dev/null | head -1)
 [ -z "$unreleased$dirty" ] && exit 0

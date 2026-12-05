@@ -8,8 +8,9 @@ import org.junit.Test
 
 class UpdatesTest {
     @Test
-    fun `only android tags carry a version`() {
+    fun `only release tags carry a version`() {
         assertEquals("0.6.0", Updates.versionOf("android-v0.6.0"))
+        assertEquals("0.7.22", Updates.versionOf("v0.7.22"))
         assertNull(Updates.versionOf("1.17.2b"))
         assertNull(Updates.versionOf("android-vbeta"))
     }

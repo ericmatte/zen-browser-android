@@ -10,13 +10,13 @@ class Release(val version: String, val pageUrl: String)
 
 /**
  * The app is not on a store: new versions are GitHub releases tagged
- * `android-vX.Y.Z`, which Obtainium (or this check) picks up. Security fixes
+ * `vX.Y.Z` (`android-vX.Y.Z` up to 0.7.21), which Obtainium (or this check) picks up; Obtainium shows the tag as the version. Security fixes
  * mostly arrive through GeckoView, so staying current matters.
  */
 object Updates {
     const val REPO_URL = "https://github.com/ericmatte/zen-browser-android"
     private const val LATEST_API = "https://api.github.com/repos/ericmatte/zen-browser-android/releases/latest"
-    const val TAG_PREFIX = "android-v"
+    private val TAG_PREFIXES = listOf("android-v", "v")
     const val CHECK_EVERY_MILLIS = 12 * 60 * 60 * 1000L
 
     /** Obtainium's "add app" link, prefilled with this repository. */
@@ -33,7 +33,8 @@ object Updates {
         return true
     }
 
-    fun versionOf(tag: String): String? = tag.removePrefix(TAG_PREFIX).takeIf { tag.startsWith(TAG_PREFIX) && parts(it) != null }
+    fun versionOf(tag: String): String? =
+        TAG_PREFIXES.firstOrNull { tag.startsWith(it) }?.let { tag.removePrefix(it) }?.takeIf { parts(it) != null }
 
     fun isNewer(candidate: String, current: String): Boolean {
         val a = parts(candidate) ?: return false
