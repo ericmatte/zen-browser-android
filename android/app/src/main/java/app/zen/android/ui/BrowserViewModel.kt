@@ -813,7 +813,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     var openSpace by mutableStateOf(settings.string("openSpace"))
         private set
 
-    fun setOpenSpace(uuid: String?) {
+    fun expandSpace(uuid: String?) {
         openSpace = uuid
         settings.putString("openSpace", uuid)
     }

@@ -165,7 +165,7 @@ fun SpacesSidebar(
     LaunchedEffect(open) { if (open == null) gestures.listRect = Rect.Zero }
     fun toggle(space: Space) {
         val next = if (openSpace == space.uuid) null else space.uuid
-        vm.setOpenSpace(next)
+        vm.expandSpace(next)
         if (next != null) vm.activeSpace = space.uuid
     }
 
@@ -186,7 +186,7 @@ fun SpacesSidebar(
     val menuFor = { space: Space ->
         listOfNotNull(
             MenuAction("edit", "Rename Space") {
-                vm.setOpenSpace(space.uuid)
+                vm.expandSpace(space.uuid)
                 gestures.renameSpace = space.uuid
             },
             MenuAction("plus", "New Tab") {
