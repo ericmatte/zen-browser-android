@@ -30,15 +30,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import kotlin.math.abs
-import kotlin.math.sign
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -62,37 +58,30 @@ fun UndoBar(vm: BrowserViewModel, modifier: Modifier) {
         val first = notice.tabs.first()
         val drag = remember(notice) { Animatable(Offset.Zero, Offset.VectorConverter) }
         val scope = rememberCoroutineScope()
-        var width by remember { mutableIntStateOf(1) }
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.inverseSurface,
             shadowElevation = 8.dp,
             modifier = Modifier
                 .widthIn(max = 520.dp)
-                .onSizeChanged { width = it.width }
                 .graphicsLayer {
-                    translationX = drag.value.x
                     translationY = drag.value.y
-                    alpha = 1f - (maxOf(abs(drag.value.x) / width, drag.value.y / (size.height * 1.5f))).coerceIn(0f, 0.9f)
+                    alpha = 1f - (drag.value.y / (size.height * 1.5f)).coerceIn(0f, 0.9f)
                 }
                 .pointerInput(notice) {
-                    detectDragGestures(
-                        onDrag = { change, amount ->
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { change, dy ->
                             change.consume()
-                            scope.launch { drag.snapTo(Offset(drag.value.x + amount.x, (drag.value.y + amount.y).coerceAtLeast(0f))) }
+                            scope.launch { drag.snapTo(Offset(0f, (drag.value.y + dy).coerceAtLeast(0f))) }
                         },
                         onDragEnd = {
                             scope.launch {
-                                val (x, y) = drag.value
-                                when {
-                                    abs(x) > width * 0.3f -> drag.animateTo(Offset(sign(x) * width * 1.2f, y), tween(180))
-                                    y > size.height * 0.6f -> drag.animateTo(Offset(x, size.height * 2.5f), tween(180))
-                                    else -> {
-                                        drag.animateTo(Offset.Zero, spring(dampingRatio = 0.8f))
-                                        return@launch
-                                    }
+                                if (drag.value.y > size.height * 0.4f) {
+                                    drag.animateTo(Offset(0f, size.height * 2.5f), tween(180))
+                                    vm.dismissUndo()
+                                } else {
+                                    drag.animateTo(Offset.Zero, spring(dampingRatio = 0.8f))
                                 }
-                                vm.dismissUndo()
                             }
                         },
                     )

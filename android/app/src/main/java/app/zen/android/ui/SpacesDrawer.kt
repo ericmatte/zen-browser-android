@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import app.zen.android.browser.DragGap
@@ -218,9 +222,17 @@ fun SpacesSidebar(
             }
             .closesReveal(gestures.reveal),
     ) {
-        androidx.compose.animation.Crossfade(spec, Modifier.matchParentSize(), animationSpec = tween(400), label = "sidebarBackground") {
-            Box(Modifier.fillMaxSize().zenSpaceBackground(it))
+        // The old colours stay fully opaque underneath while the new ones fade in on top, so the page never shows through.
+        var under by remember { mutableStateOf(spec) }
+        val fadeIn = remember { Animatable(1f) }
+        LaunchedEffect(spec) {
+            if (spec == under) return@LaunchedEffect
+            fadeIn.snapTo(0f)
+            fadeIn.animateTo(1f, tween(400))
+            under = spec
         }
+        Box(Modifier.matchParentSize().zenSpaceBackground(under))
+        if (spec != under) Box(Modifier.matchParentSize().graphicsLayer { alpha = fadeIn.value }.zenSpaceBackground(spec))
 
         MaterialTheme(colorScheme = sidebarColors, typography = MaterialTheme.typography) {
             CompositionLocalProvider(LocalLightChrome provides chrome.lightText, LocalRowBackdrop provides backdrop) {
@@ -230,31 +242,47 @@ fun SpacesSidebar(
                     if (spaces.isEmpty()) {
                         EmptySpaces(status, vm::beginLogin, Modifier.weight(1f))
                     } else {
-                        BoxWithConstraints(Modifier.weight(1f)) {
-                            val maxTemporary = maxHeight * 0.6f
-                            Column(Modifier.fillMaxSize()) {
-                                var openShare = 0f
-                                spaces.forEach { space ->
-                                    key(space.uuid) {
-                                        val share by animateFloatAsState(if (space.uuid == openSpace) 1f else 0f, tween(260), label = "spaceOpen")
-                                        openShare += share
-                                        SpaceHeader(
-                                            space,
-                                            collapsed = space.uuid != openSpace,
-                                            gestures,
-                                            Modifier.holdMenu(spaceMenu) { menuFor(space) },
-                                            onToggle = { toggle(space) },
-                                            onRename = { vm.renameSpace(space.uuid, it) },
-                                        )
-                                        if (share > 0.001f) {
-                                            SpacePage(vm, space, prefs, gestures, onClose, onRenameFolder = { renaming = it }, Modifier.weight(share).clipToBounds().graphicsLayer { alpha = share })
+                        // One scroll for the whole middle: an open space shows all its tabs and pushes the temporary ones down.
+                        val scroll = rememberScrollState()
+                        var viewport by remember { mutableStateOf(Rect.Zero) }
+                        val edge = SidebarScroll(scroll) { viewport }
+                        val pull = remember { PullState() }
+                        val syncing = vm.status.collectAsStateWithLifecycle().value == SyncStatus.Syncing
+                        BoxWithConstraints(
+                            Modifier
+                                .weight(1f)
+                                .onGloballyPositioned { viewport = it.boundsInRoot() }
+                                .pullToRefresh(pull, { scroll.value == 0 && open != null && gestures.held == null }, { vm.syncNow() }),
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column {
+                                    spaces.forEach { space ->
+                                        key(space.uuid) {
+                                            SpaceHeader(
+                                                space,
+                                                collapsed = space.uuid != openSpace,
+                                                gestures,
+                                                Modifier.holdMenu(spaceMenu) { menuFor(space) },
+                                                onToggle = { toggle(space) },
+                                                onRename = { vm.renameSpace(space.uuid, it) },
+                                            )
+                                            AnimatedVisibility(
+                                                space.uuid == openSpace,
+                                                enter = expandVertically(tween(260)) + fadeIn(tween(260)),
+                                                exit = shrinkVertically(tween(260)) + fadeOut(tween(200)),
+                                            ) {
+                                                SpacePage(vm, space, prefs, gestures, edge, onClose, onRenameFolder = { renaming = it })
+                                            }
                                         }
                                     }
                                 }
-                                if (openShare < 0.999f) Spacer(Modifier.weight(1f - openShare))
                                 val target = open ?: shown ?: spaces.first()
-                                TemporaryTabs(vm, target, prefs, gestures, onClose, onRenameFolder = { renaming = it }, Modifier.fillMaxWidth().heightIn(max = maxTemporary))
+                                TemporaryTabs(vm, target, prefs, gestures, edge, onClose, onRenameFolder = { renaming = it }, Modifier.fillMaxWidth())
                             }
+                            PullIndicator(pull, syncing, Modifier.align(Alignment.TopCenter))
                         }
                     }
 
@@ -567,36 +595,34 @@ private fun SpacePage(
     space: Space,
     prefs: Preferences,
     gestures: SidebarGestures,
+    edge: SidebarScroll,
     onClose: () -> Unit,
     onRenameFolder: (FolderItem) -> Unit,
-    modifier: Modifier,
 ) {
     val rows = remember(space) { rowsOf(space) }
-    val listState = rememberLazyListState()
     var listOrigin by remember { mutableStateOf(Offset.Zero) }
     val motion = rememberRowMotion(prefs, gestures)
-
-    // Pulling the list down from its top asks the server for desktop's latest changes right away.
-    val pull = remember { PullState() }
-    val syncing = vm.status.collectAsStateWithLifecycle().value == SyncStatus.Syncing
-    val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
-    Box(modifier.fillMaxWidth().pullToRefresh(pull, { atTop && gestures.held == null }, { vm.syncNow() })) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .onGloballyPositioned {
-                    listOrigin = it.positionInRoot()
-                    gestures.listRect = it.boundsInRoot()
-                }
-                .sidebarHold(vm, space, rows, prefs, gestures, listState, { listOrigin }, onRenameFolder),
-            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp),
-        ) {
-            items(rows.take(rows.indexOf(DividerRow)), key = { it.key }) { row -> SidebarRow(vm, row, rows, space, prefs, gestures, motion, onClose) }
-        }
-        PullIndicator(pull, syncing, Modifier.align(Alignment.TopCenter))
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = WholeList)
+            .onGloballyPositioned {
+                listOrigin = it.positionInRoot()
+                gestures.listRect = it.boundsInRoot()
+            }
+            .sidebarHold(vm, space, rows, prefs, gestures, edge, { listOrigin }, onRenameFolder),
+        userScrollEnabled = false,
+        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp),
+    ) {
+        items(rows.take(rows.indexOf(DividerRow)), key = { it.key }) { row -> SidebarRow(vm, row, rows, space, prefs, gestures, motion, onClose) }
     }
 }
+
+/** The sidebar's single scroll, and the visible part of it, so a drag near its edges scrolls everything. */
+private class SidebarScroll(val state: ScrollState, val viewport: () -> Rect)
+
+/** Lists inside the sidebar scroll show every row: a bound this tall only keeps lazy layout from refusing the unbounded column. */
+private val WholeList = 100_000.dp
 
 /**
  * The phone's temporary tabs are one list shared by every space, so they sit
@@ -608,25 +634,29 @@ private fun TemporaryTabs(
     space: Space,
     prefs: Preferences,
     gestures: SidebarGestures,
+    edge: SidebarScroll,
     onClose: () -> Unit,
     onRenameFolder: (FolderItem) -> Unit,
     modifier: Modifier,
 ) {
     val rows = remember(space) { rowsOf(space) }
-    val listState = rememberLazyListState()
     var listOrigin by remember { mutableStateOf(Offset.Zero) }
     val motion = rememberRowMotion(prefs, gestures)
     LaunchedEffect(rows) { gestures.gap = null }
     // New tabs join at the bottom, next to the thumb; keep them in view.
-    LaunchedEffect(space.regularTabs.size) { listState.scrollToItem((rows.size - rows.indexOf(DividerRow) - 1).coerceAtLeast(0)) }
+    LaunchedEffect(space.regularTabs.size) {
+        withFrameNanos { }
+        edge.state.scrollTo(edge.state.maxValue)
+    }
     LazyColumn(
-        state = listState,
+        userScrollEnabled = false,
         modifier = modifier
+            .heightIn(max = WholeList)
             .onGloballyPositioned {
                 listOrigin = it.positionInRoot()
                 gestures.temporaryRect = it.boundsInRoot()
             }
-            .sidebarHold(vm, space, rows, prefs, gestures, listState, { listOrigin }, onRenameFolder),
+            .sidebarHold(vm, space, rows, prefs, gestures, edge, { listOrigin }, onRenameFolder),
         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 12.dp),
     ) {
         items(rows.drop(rows.indexOf(DividerRow)), key = { it.key }) { row -> SidebarRow(vm, row, rows, space, prefs, gestures, motion, onClose) }
@@ -736,7 +766,7 @@ private fun Modifier.sidebarHold(
     rows: List<Row>,
     prefs: Preferences,
     gestures: SidebarGestures,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    edgeScroll: SidebarScroll,
     origin: () -> Offset,
     onRenameFolder: (FolderItem) -> Unit,
 ): Modifier = composed {
@@ -769,10 +799,10 @@ private fun Modifier.sidebarHold(
                 val point = origin() + change.position
                 if (gestures.move(point, slop)) haptics.performHapticFeedback(MenuHoverTick)
                 if (gestures.dragging) {
-                    val own = Rect(origin(), listState.layoutInfo.viewportSize.let { androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) })
+                    val own = edgeScroll.viewport()
                     val edge = 48.dp.toPx()
-                    if (point.y < own.top + edge && point.y > own.top) listState.dispatchRawDelta(-14f)
-                    if (point.y > own.bottom - edge && point.y < own.bottom) listState.dispatchRawDelta(14f)
+                    if (point.y < own.top + edge && point.y > own.top) edgeScroll.state.dispatchRawDelta(-14f)
+                    if (point.y > own.bottom - edge && point.y < own.bottom) edgeScroll.state.dispatchRawDelta(14f)
                     val inside = gestures.listRect.contains(point) || gestures.temporaryRect.contains(point)
                     if (inside && !gestures.overEssentials) {
                         val (next, index) = dropTarget(space, rows, gestures, target, point.y)
