@@ -119,7 +119,12 @@ fun BrowserScreen(vm: BrowserViewModel, dark: Boolean) {
     val pageShift = remember { Animatable(0f) }
 
     LaunchedEffect(drawer.isOpen) {
-        if (drawer.isOpen) vm.syncNow() else vm.showLibrary = false
+        if (drawer.isOpen) {
+            vm.syncNow()
+            vm.refreshThumbnail()
+        } else {
+            vm.showLibrary = false
+        }
     }
     // History lives inside the sidebar, like desktop's library: opening it from the menu brings the sidebar along.
     LaunchedEffect(vm.showLibrary) { if (vm.showLibrary && !drawer.isOpen) drawer.open() }

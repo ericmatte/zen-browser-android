@@ -224,10 +224,10 @@ fun SpacesSidebar(
     ) {
         // The old colours stay fully opaque underneath while the new ones fade in on top, so the page never shows through.
         var under by remember { mutableStateOf(spec) }
-        val fadeIn = remember { Animatable(1f) }
+        // Created at 0 in the same frame the colours change, so the new ones never flash at full strength first.
+        val fadeIn = remember(spec) { Animatable(0f) }
         LaunchedEffect(spec) {
             if (spec == under) return@LaunchedEffect
-            fadeIn.snapTo(0f)
             fadeIn.animateTo(1f, tween(400))
             under = spec
         }

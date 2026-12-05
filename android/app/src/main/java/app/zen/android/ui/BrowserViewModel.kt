@@ -429,6 +429,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     var wantsSnapshot = false
         private set
 
+    /** Takes a fresh picture of the page now, e.g. when the sidebar opens over it. */
+    fun refreshThumbnail() {
+        thumbnailTakenAt.remove(activeTab)
+        requestCapture()
+    }
+
     fun saveThumbnail(page: Bitmap) {
         val tab = activeTab
         if (!isLocalTab(tab)) return
@@ -1329,6 +1335,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
             thumbnailTakenAt.remove(tabId)
             wantsSnapshot = true
             requestCapture()
+            // Pages often finish painting (images, fonts) just after the load event.
+            viewModelScope.launch {
+                delay(1_200)
+                if (tabId == activeTab) refreshThumbnail()
+            }
         }
         if (!isPrivateTab(tabId) && tabId != LOGIN_TAB && !tabId.endsWith(GLANCE_TAB)) {
             if (settings.state.value.rememberHistory) urls[tabId]?.let { visits.record(it, titles[tabId].orEmpty()) }
