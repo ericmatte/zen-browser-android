@@ -149,7 +149,7 @@ fun BrowserScreen(vm: BrowserViewModel, dark: Boolean) {
         else -> background
     }
     val statusColor by animateColorAsState(statusTarget, tween(250), label = "statusBar")
-    val coveredByScreen = vm.showSettings || vm.loginSession != null || vm.launcherOpen
+    val coveredByScreen = vm.showSettings || vm.loginSession != null || vm.launcherOpen || editing
     SystemBars(lightIcons = !(if (coveredByScreen) background else statusColor).isLight(), hidden = vm.fullScreen)
 
     fun enterPrivate() = scope.launch {

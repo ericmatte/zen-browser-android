@@ -40,8 +40,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -152,9 +150,6 @@ import app.zen.android.browser.UrlInput
 import app.zen.android.sync.TabItem
 import kotlin.math.abs
 
-/** How far the suggestions panel reaches down behind the bar. */
-val SuggestionsOverlap = 28.dp
-
 /** Height of the bar while typing: a little taller than at rest, like desktop's open urlbar. */
 val EditBarHeight = 64.dp
 
@@ -221,8 +216,9 @@ fun BottomChrome(
     // Docks only once the keyboard is really up, so the bar never drops to the screen edge while waiting for it.
     val dock by animateFloatAsState(if (active && imeVisible) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 420f), label = "dock")
     Box(modifier.fillMaxSize()) {
-        if (editing && !searching) {
-            Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { finish() })
+        // Covers the whole screen from the first frame, whatever the bar's own width, and stays up without any suggestion.
+        AnimatedVisibility(typing, enter = fadeIn(tween(120)), exit = fadeOut(tween(160))) {
+            SuggestionsPanel(vm, inNewTab = searching, dock = if (landscape) 1f else dock) { onEditingChange(false) }
         }
         if (landscape) {
             AnimatedVisibility(
@@ -239,16 +235,6 @@ fun BottomChrome(
             verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // The panel takes all the room above the bar, so the list never jumps in height as suggestions change.
-            AnimatedVisibility(
-                typing && vm.suggestions.isNotEmpty(),
-                Modifier.weight(1f, fill = false),
-                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
-            ) {
-                // Same width as the bar under it, whether that bar floats or is docked.
-                SuggestionsPanel(vm, inNewTab = searching, Modifier.fillMaxWidth(1f - 2 * BarSideInset * (1f - (if (landscape) 1f else dock))).fillMaxHeight()) { onEditingChange(false) }
-            }
             AnimatedVisibility(
                 visible = active || (!landscape && vm.chromeVisible && !webKeyboard),
                 enter = slideInVertically { it } + fadeIn(),
@@ -1081,22 +1067,23 @@ fun BarMenu(vm: BrowserViewModel, menu: BarMenuState, landscape: Boolean, modifi
 }
 
 @Composable
-private fun SuggestionsPanel(vm: BrowserViewModel, inNewTab: Boolean, modifier: Modifier, onDone: () -> Unit) {
-    // The panel runs on under the bar, in the bar's own colour, so the two read as one sheet while the
-    // bar keeps its rounded corners.
+private fun SuggestionsPanel(vm: BrowserViewModel, inNewTab: Boolean, dock: Float, onDone: () -> Unit) {
+    // The panel runs on behind the bar, in the bar's own colour, so the two read as one sheet.
     Surface(
-        modifier.offset(y = SuggestionsOverlap),
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        Modifier.fillMaxSize(),
         color = glassTopColor(if (vm.privateMode) PrivateTint else null),
         contentColor = if (vm.privateMode) Color.White else MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 12.dp,
     ) {
+        // The list ends right above the bar, which is still on its way down to the keyboard at first.
+        val barSpace = lerp(BarMargin + BarHeight + barBottomMargin(), EditBarHeight, dock)
         // Best match sits at the bottom, right above the bar and the thumb.
         val reveal = remember { RevealGroup() }
-        Column(
-            Modifier.closesReveal(reveal).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(top = 6.dp, bottom = 6.dp + SuggestionsOverlap),
-            verticalArrangement = Arrangement.Bottom,
+        Box(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(bottom = barSpace),
+            contentAlignment = Alignment.BottomCenter,
         ) {
+        if (vm.privateMode && inNewTab && vm.suggestions.isEmpty()) PrivateLabel(Modifier.padding(bottom = 18.dp))
+        Column(Modifier.closesReveal(reveal).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(vertical = 6.dp)) {
             vm.suggestions.asReversed().forEach { suggestion ->
                 key(suggestion.dismissKey) {
                     SwipeRow(
@@ -1114,6 +1101,16 @@ private fun SuggestionsPanel(vm: BrowserViewModel, inNewTab: Boolean, modifier: 
                 }
             }
         }
+        }
+    }
+}
+
+/** Tells a private search apart until suggestions take its place. */
+@Composable
+private fun PrivateLabel(modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(zenIcon("privateBrowsing"), null, Modifier.size(22.dp), tint = Color.White.copy(alpha = 0.85f))
+        Text("Private", Modifier.padding(start = 10.dp), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium)
     }
 }
 
