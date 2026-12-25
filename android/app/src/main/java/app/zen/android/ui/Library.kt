@@ -3,14 +3,18 @@ package app.zen.android.ui
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.AnimatedContent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -83,6 +87,13 @@ private fun dayLabel(time: Long, today: Long): String = when {
     else -> DateFormat.getDateInstance(DateFormat.FULL).format(Date(time))
 }
 
+/** A side swipe past the first or last section stops there, instead of dragging the drawer closed. */
+private val KeepsSideSwipes = object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(available.x, 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(available.x, 0f)
+}
+
 /** Port of the library's History section (src/zen/library/sections/ZenLibraryHistorySection.mjs). */
 @Composable
 fun LibraryScreen(vm: BrowserViewModel, dark: Boolean, onOpened: () -> Unit) {
@@ -100,6 +111,14 @@ fun LibraryScreen(vm: BrowserViewModel, dark: Boolean, onOpened: () -> Unit) {
     val context = LocalContext.current
     val visitMenu = remember { HoldMenuState() }
     val today = startOfToday()
+    // Sections are pages: swipe sideways or tap a title to switch.
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val pager = rememberPagerState(initialPage = vm.libraryTab.ordinal) { LibraryTab.entries.size }
+    LaunchedEffect(vm.libraryTab) { if (pager.settledPage != vm.libraryTab.ordinal) pager.scrollToPage(vm.libraryTab.ordinal) }
+    LaunchedEffect(pager.settledPage) { vm.libraryTab = LibraryTab.entries[pager.settledPage] }
+    // The history search's keyboard does not follow to the downloads.
+    LaunchedEffect(pager.currentPage) { focusManager.clearFocus() }
     // Built off the main thread: a long history sorted and grouped in the first frame stalled the opening slide.
     val grouped by produceState<Map<String, List<Visit>>?>(null, query, whenFilter, sort, revision) {
         value = withContext(Dispatchers.Default) {
@@ -120,28 +139,24 @@ fun LibraryScreen(vm: BrowserViewModel, dark: Boolean, onOpened: () -> Unit) {
                     Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { vm.showLibrary = false }) { Icon(zenIcon("back"), "Back", Modifier.size(18.dp), tint = text) }
                         LibraryTab.entries.forEach { tab ->
-                            val selected = vm.libraryTab == tab
+                            val selected = pager.currentPage == tab.ordinal
                             Text(
                                 tab.label,
-                                Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.libraryTab = tab }.padding(horizontal = 10.dp, vertical = 6.dp),
+                                Modifier.clip(RoundedCornerShape(10.dp)).clickable { scope.launch { pager.animateScrollToPage(tab.ordinal) } }.padding(horizontal = 10.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (selected) text else text.copy(alpha = 0.45f),
                             )
                         }
                     }
-                    AnimatedContent(
-                        vm.libraryTab,
-                        Modifier.weight(1f),
-                        transitionSpec = {
-                            val toRight = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                            (slideInHorizontally(tween(240)) { toRight * it / 6 } + fadeIn(tween(240))) togetherWith
-                                (slideOutHorizontally(tween(240)) { -toRight * it / 6 } + fadeOut(tween(160)))
-                        },
-                        label = "libraryTab",
-                    ) { tab ->
-                    if (tab == LibraryTab.DOWNLOADS) {
-                        DownloadsSection(vm, visitMenu, Modifier.fillMaxSize())
+                    HorizontalPager(
+                        pager,
+                        Modifier.weight(1f).nestedScroll(KeepsSideSwipes),
+                        verticalAlignment = Alignment.Top,
+                        key = { it },
+                    ) { page ->
+                    if (LibraryTab.entries[page] == LibraryTab.DOWNLOADS) {
+                        Box(Modifier.fillMaxSize()) { DownloadsSection(vm, visitMenu, Modifier.fillMaxSize()) }
                     } else {
                     Column(Modifier.fillMaxSize()) {
                     Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
