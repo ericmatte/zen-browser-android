@@ -101,7 +101,6 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -116,7 +115,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -340,7 +340,7 @@ private fun AddressBar(
                     },
                 )
                 if (!searching && vm.hasPage) {
-                    IconButton(modifier = Modifier.pressScale(), onClick = {
+                    BarButton(onClick = {
                         copyToClipboard(context, vm.url)
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                         vm.message = "Link copied"
@@ -349,7 +349,7 @@ private fun AddressBar(
                         Icon(zenIcon("link"), "Copy link", Modifier.size(18.dp), tint = onSurface)
                     }
                 }
-                IconButton(modifier = Modifier.pressScale(), onClick = {
+                BarButton(onClick = {
                     if (field.text.isEmpty()) {
                         done()
                     } else {
@@ -467,7 +467,7 @@ private fun SwipingIdentity(vm: BrowserViewModel, swipe: PageSwipe, modifier: Mo
         shift < 0f -> vm.neighbor(1)?.let { it to offset + slot }
         else -> null
     }
-    Box(modifier.clipToBounds().onSizeChanged { slot = it.width.coerceAtLeast(1) }, contentAlignment = Alignment.CenterStart) {
+    Box(modifier.clipsTitles().onSizeChanged { slot = it.width.coerceAtLeast(1) }, contentAlignment = Alignment.CenterStart) {
         Identity(
             vm.url,
             vm.secure,
@@ -494,6 +494,12 @@ private fun SwipingIdentity(vm: BrowserViewModel, swipe: PageSwipe, modifier: Mo
             )
         }
     }
+}
+
+/** Titles sliding past are cut at the slot's edges, with room at the start for the favicon's round ripple. */
+private fun Modifier.clipsTitles(): Modifier = drawWithContent {
+    val room = (BarRippleRadius - 11.dp).toPx()
+    clipRect(left = -room) { this@drawWithContent.drawContent() }
 }
 
 @Composable
@@ -525,7 +531,7 @@ private fun SiteIdentity(url: String, secure: Boolean, modifier: Modifier = Modi
     val web = url.startsWith("http")
     val safe = !web || secure
     val tap = if (onClick != null && web) {
-        Modifier.pressScale().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Site settings", onClick = onClick)
+        Modifier.barPress().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Site settings", onClick = onClick)
     } else {
         Modifier
     }
@@ -556,7 +562,7 @@ private fun SidebarButton(vm: BrowserViewModel, onSidebar: () -> Unit, recents: 
     Box(
         Modifier
             .size(BarButtonWidth, 48.dp)
-            .pressScale()
+            .barPress()
             .clip(RoundedCornerShape(24.dp))
             .onGloballyPositioned { origin = it.positionInRoot() }
             .pointerInput(Unit) {
@@ -917,7 +923,7 @@ private fun NewTabButton(vm: BrowserViewModel) {
         tooltip = { PlainTooltip { Text("New tab") } },
         state = rememberTooltipState(),
     ) {
-        IconButton(onClick = vm::openLauncher, modifier = Modifier.size(BarButtonWidth, 48.dp).pressScale()) {
+        BarButton(onClick = vm::openLauncher, width = BarButtonWidth) {
             Icon(zenIcon("plus"), "New tab", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
         }
     }
@@ -934,7 +940,7 @@ private fun MenuButton(menu: BarMenuState, badge: Boolean, landscape: Boolean = 
     Box(
         Modifier
             .size(if (landscape) 48.dp else BarButtonWidth + 2.dp, 48.dp)
-            .pressScale()
+            .barPress()
             .padding(start = 3.dp, end = 5.dp, top = 3.dp, bottom = 3.dp)
             .clip(highlight)
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f * open))
@@ -1174,9 +1180,9 @@ private fun RowScope.FindContent(vm: BrowserViewModel) {
         },
     )
     Text(vm.findResult, style = MaterialTheme.typography.labelMedium, color = onSurface.copy(alpha = 0.7f))
-    IconButton(modifier = Modifier.pressScale(), onClick = { vm.find(vm.findQuery.orEmpty(), backwards = true) }) { Icon(Icons.Default.KeyboardArrowUp, "Previous", tint = onSurface) }
-    IconButton(modifier = Modifier.pressScale(), onClick = { vm.find(vm.findQuery.orEmpty()) }) { Icon(Icons.Default.KeyboardArrowDown, "Next", tint = onSurface) }
-    IconButton(modifier = Modifier.pressScale(), onClick = vm::endFind) { Icon(zenIcon("close"), "Close find", Modifier.size(16.dp), tint = onSurface) }
+    BarButton(onClick = { vm.find(vm.findQuery.orEmpty(), backwards = true) }) { Icon(Icons.Default.KeyboardArrowUp, "Previous", tint = onSurface) }
+    BarButton(onClick = { vm.find(vm.findQuery.orEmpty()) }) { Icon(Icons.Default.KeyboardArrowDown, "Next", tint = onSurface) }
+    BarButton(onClick = vm::endFind) { Icon(zenIcon("close"), "Close find", Modifier.size(16.dp), tint = onSurface) }
     LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
