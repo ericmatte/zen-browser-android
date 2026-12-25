@@ -128,6 +128,8 @@ The app reuses desktop code or ports it closely:
   volume to 0;
   leaving puts it back (unless you changed it meanwhile). Ad blocking and
   cookie-banner refusal work in private tabs too.
+- Private mode is only left with "Back to spaces": closing its search or its
+  last tab stays there. The keyboard is asked not to learn from what is typed.
 - Private tabs: near-black, sidebar on the right (tabs at the bottom, like
   spaces), never synced, no history. Swipe a private tab left to close it at
   once (red trail and trash icon, like the spaces sidebar).

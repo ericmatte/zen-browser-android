@@ -1106,9 +1106,9 @@ private fun SuggestionsPanel(vm: BrowserViewModel, inNewTab: Boolean, dock: Floa
     }
 }
 
-/** Tells a private search apart until suggestions take its place. */
+/** Names private mode where there is nothing else to show: an empty search, or no page open. */
 @Composable
-private fun PrivateLabel(modifier: Modifier) {
+fun PrivateLabel(modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Icon(zenIcon("privateBrowsing"), null, Modifier.size(22.dp), tint = Color.White.copy(alpha = 0.85f))
         Text("Private", Modifier.padding(start = 10.dp), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium)

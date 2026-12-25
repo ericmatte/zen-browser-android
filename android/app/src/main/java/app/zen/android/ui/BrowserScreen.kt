@@ -230,7 +230,11 @@ fun BrowserScreen(vm: BrowserViewModel, dark: Boolean) {
                         .then(if (sideBar) Modifier.windowInsetsPadding(SideBarInsets).padding(start = BarHeight) else Modifier),
                 ) {
                     PageView(vm, prefs.tintStatusBar, landscape, Modifier.fillMaxSize().graphicsLayer { translationX = pageShift.value })
-                    if (!vm.hasPage) Box(Modifier.fillMaxSize().background(if (vm.privateMode) PrivateBackdrop else background))
+                    if (!vm.hasPage) {
+                        Box(Modifier.fillMaxSize().background(if (vm.privateMode) PrivateBackdrop else background), contentAlignment = Alignment.Center) {
+                            if (vm.privateMode) PrivateLabel(Modifier)
+                        }
+                    }
                 }
             }
 

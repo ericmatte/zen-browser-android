@@ -32,8 +32,8 @@ class EmptySelectionTest {
     }
 
     @Test
-    fun `dismissing the private search with no private tab leaves private mode`() {
-        assertEquals(Dismissal.LeavePrivate, EmptySelection.afterSearch(true, emptyList(), listOf("a"), recent = listOf("a"), temporary = listOf("a")))
+    fun `dismissing the private search with no private tab stays in private mode`() {
+        assertEquals(Dismissal.StayPrivate, EmptySelection.afterSearch(true, emptyList(), listOf("a"), recent = listOf("a"), temporary = listOf("a")))
     }
 
     @Test

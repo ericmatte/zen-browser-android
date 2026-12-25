@@ -612,7 +612,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         val temporary = current?.regularTabs.orEmpty().map { it.id }
         when (val next = EmptySelection.afterSearch(privateMode, privateTabs.map { it.id }, spaceTabs.map { it.id }, recent, temporary)) {
             is Dismissal.Select -> knownTab(next.tabId)?.let(::selectTab)
-            Dismissal.LeavePrivate -> togglePrivateMode()
+            Dismissal.StayPrivate -> Unit
             Dismissal.Blank -> selectTab(SCRATCH_TAB, home)
         }
     }
@@ -780,7 +780,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     fun closePrivateTabs() {
         privateTabs.forEach { forget(it.id) }
         privateTabs.clear()
-        if (privateMode) togglePrivateMode()
+        if (privateMode) showNothing()
     }
 
     fun closeTab(tabId: String) = closeTabs(listOf(tabId))
@@ -874,7 +874,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         if (privateIds.isNotEmpty()) {
             privateTabs.removeAll { it.id in privateIds }
             if (activeTab in privateIds) {
-                privateTabs.lastOrNull()?.let(::selectTab) ?: togglePrivateMode()
+                privateTabs.lastOrNull()?.let(::selectTab) ?: showNothing()
             }
         }
         val local = ids.filter(::isLocalTab).toSet()

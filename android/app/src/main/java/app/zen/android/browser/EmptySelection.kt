@@ -3,14 +3,15 @@ package app.zen.android.browser
 /** What to show once the search is dismissed while no page is open (at launch, after back, or on entering private mode). */
 sealed interface Dismissal {
     data class Select(val tabId: String) : Dismissal
-    data object LeavePrivate : Dismissal
+    /** Private mode is only ever left by asking for it, so it stays, with no page open. */
+    data object StayPrivate : Dismissal
     data object Blank : Dismissal
 }
 
 object EmptySelection {
     /** [recent] is most recent first; [temporary] are the space's unpinned tabs in sidebar order. */
     fun afterSearch(privateMode: Boolean, privateTabs: List<String>, spaceTabs: List<String>, recent: List<String>, temporary: List<String>): Dismissal = when {
-        privateMode -> privateTabs.lastOrNull()?.let(Dismissal::Select) ?: Dismissal.LeavePrivate
+        privateMode -> privateTabs.lastOrNull()?.let(Dismissal::Select) ?: Dismissal.StayPrivate
         else -> (recent.firstOrNull() ?: temporary.firstOrNull() ?: spaceTabs.firstOrNull())?.let(Dismissal::Select) ?: Dismissal.Blank
     }
 
