@@ -167,6 +167,11 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         settings.putString("welcomed", "1")
     }
     var libraryTab by mutableStateOf(LibraryTab.HISTORY)
+
+    fun openLibrary(tab: LibraryTab) {
+        libraryTab = tab
+        showLibrary = true
+    }
     val status: StateFlow<SyncStatus> = repository.status
     val lastSync = repository.lastSync
 

@@ -286,7 +286,7 @@ fun SpacesSidebar(
                         }
                     }
 
-                    SidebarFooter(status = status, onLibrary = { vm.showLibrary = true }, onPrivate = onPrivate, onRetry = { vm.syncNow() })
+                    SidebarFooter(status = status, onLibrary = { vm.openLibrary(it) }, onPrivate = onPrivate, onRetry = { vm.syncNow() })
                 }
                 HoldOverlay(gestures, origin)
                 HoldMenuHost(spaceMenu)
@@ -1165,10 +1165,11 @@ private fun HeldPreview(held: Held) {
 }
 
 @Composable
-private fun SidebarFooter(status: SyncStatus, onLibrary: () -> Unit, onPrivate: () -> Unit, onRetry: () -> Unit) {
+private fun SidebarFooter(status: SyncStatus, onLibrary: (LibraryTab) -> Unit, onPrivate: () -> Unit, onRetry: () -> Unit) {
     val tint = MaterialTheme.colorScheme.onSurface
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onLibrary) { Icon(zenIcon("library"), "Library", Modifier.size(20.dp), tint = tint) }
+        IconButton(onClick = { onLibrary(LibraryTab.HISTORY) }) { Icon(zenIcon("library"), "History", Modifier.size(20.dp), tint = tint) }
+        IconButton(onClick = { onLibrary(LibraryTab.DOWNLOADS) }) { Icon(zenIcon("downloads"), "Downloads", Modifier.size(20.dp), tint = tint) }
         Spacer(Modifier.weight(1f))
         // Sync runs on its own, like desktop; only a failure shows up here.
         if (status is SyncStatus.Failed) {
