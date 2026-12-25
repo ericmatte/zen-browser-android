@@ -114,6 +114,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -892,7 +893,7 @@ val BarIconSize = 18.dp
 /** Bar buttons keep a 48dp-tall touch target but sit closer together than Material's 48dp squares. */
 private val BarButtonWidth = 46.dp
 
-/** The landscape strip's "⋯" centre, above the menu's bottom (strip padding 4dp + half a button, minus the menu's 8dp lift). */
+/** The landscape strip's "⋮" centre, above the menu's bottom (strip padding 4dp + half a button, minus the menu's 8dp lift). */
 private val MenuTailFromBottom = 20.dp
 
 class BarMenuState {
@@ -915,7 +916,7 @@ private fun NewTabButton(vm: BrowserViewModel) {
     }
 }
 
-/** Tap toggles the "⋯" menu; holding it opens the menu and the finger can slide onto an entry, like iOS. */
+/** Tap toggles the "⋮" menu; holding it opens the menu and the finger can slide onto an entry, like iOS. */
 @Composable
 private fun MenuButton(menu: BarMenuState, badge: Boolean, landscape: Boolean = false) {
     val haptics = LocalHapticFeedback.current
@@ -954,12 +955,12 @@ private fun MenuButton(menu: BarMenuState, badge: Boolean, landscape: Boolean = 
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(zenIcon("menu"), if (badge) "More, update available" else "More", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+        Icon(zenIcon("menu"), if (badge) "More, update available" else "More", Modifier.size(18.dp).rotate(90f), tint = MaterialTheme.colorScheme.onSurface)
         if (badge) UpdateDot(Modifier.align(Alignment.Center).offset(x = 10.dp, y = (-7).dp))
     }
 }
 
-/** The "⋯" menu, anchored just above the bar (the system dropdown keeps a 48dp gap from screen edges). */
+/** The "⋮" menu, anchored just above the bar (the system dropdown keeps a 48dp gap from screen edges). */
 @Composable
 fun BarMenu(vm: BrowserViewModel, menu: BarMenuState, landscape: Boolean, modifier: Modifier) {
     val context = LocalContext.current

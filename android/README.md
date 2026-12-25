@@ -86,7 +86,7 @@ The app reuses desktop code or ports it closely:
   leaves it.
 - A tapped link that an installed app (YouTube, Maps…) claims opens in that
   app. Typed addresses and private tabs stay in Zen. "Open in <app>" in the
-  ⋯ menu does the same for the page shown.
+  ⋮ menu does the same for the page shown.
 - First launch: a welcome screen to sign in, make Zen the default browser and
   set up Obtainium; each step is optional.
 - Cookie banners are refused for you (Settings → Privacy, on by default):
@@ -99,7 +99,7 @@ The app reuses desktop code or ports it closely:
   to date (Settings → Privacy → Block ads turns it off).
 - Downloads: saved from Gecko's own response (signed-in and blob: files
   work) to the Downloads folder. The library's Downloads section (also in the
-  ⋯ menu) shows progress; tap to open, hold to share, copy the link, remove
+  ⋮ menu) shows progress; tap to open, hold to share, copy the link, remove
   or delete.
 - Pages laid out for the phone's width never scroll sideways onto nothing.
 - Tabs come back where they were left: each tab's history and scroll position
@@ -107,12 +107,12 @@ The app reuses desktop code or ports it closely:
   being dropped from memory, or after Android stopped the app, returns to the
   same spot with its back button intact.
 - Updates: new versions are GitHub releases tagged `vX.Y.Z` (`android-vX.Y.Z` up to 0.7.21). The app
-  asks GitHub at most weekly, when Settings opens; when a newer version is out, the ⋯ button gets an
+  asks GitHub at most weekly, when Settings opens; when a newer version is out, the ⋮ button gets an
   orange dot and its menu an "Update" entry that opens
   [Obtainium](https://github.com/ImranR98/Obtainium) (or the release page).
   Settings → Updates adds Zen to Obtainium. Hold the app icon for an "Updates"
   shortcut that opens Obtainium.
-- "Set as default browser" sits in the ⋯ menu until Zen is the default.
+- "Set as default browser" sits in the ⋮ menu until Zen is the default.
 - Search with Google or DuckDuckGo. Tracking protection is one choice
   (Standard or Strict); both also strip tracking parameters from links and
   send Global Privacy Control.

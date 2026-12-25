@@ -16,7 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
-/** Whether Zen is the default browser, and the system prompt that makes it so. Shared by the ⋯ menu and the welcome screen. */
+/** Whether Zen is the default browser, and the system prompt that makes it so. Shared by the ⋮ menu and the welcome screen. */
 class DefaultBrowser internal constructor(private val context: Context, private val roles: RoleManager?) {
     var isDefault by mutableStateOf(roles?.isRoleHeld(RoleManager.ROLE_BROWSER) == true)
         internal set
