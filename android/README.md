@@ -33,7 +33,8 @@ The app reuses desktop code or ports it closely:
   A picture of the page taken when the app went to the background shows at
   once while the page reloads underneath, so reopening looks instant.
 - Home: the bottom bar morphs into the search, docked
-  above the keyboard. Before typing it lists recent searches and pages; while
+  above the keyboard, over a sheet that covers the whole screen (even with
+  nothing to suggest). Before typing it lists recent searches and pages; while
   typing, open tabs, history and suggestions, best match nearest the bar.
   Swipe a suggestion left to uncover a remove button; removed entries never
   come back. Back on a page with no history shows this search (without the
@@ -44,7 +45,8 @@ The app reuses desktop code or ports it closely:
   (one at a time) and see its pinned tabs and folders; hold it to rename it
   (synced). Below, the "Clear" separator and the temporary tabs, each with a
   picture of its page, and "New Tab" last. History opens inside the sidebar,
-  which grows full width like desktop's library. The app wears the colours of
+  which grows full width like desktop's library; swipe sideways there to go
+  between History and Downloads, each with its own button at the sidebar's bottom. The app wears the colours of
   the space used last; Settings can give temporary tabs a fixed space's colours.
   Swipe a tab right to pin it into the open space (else the space used last,
   with Undo), or to unpin it. Swipe a temporary tab left to archive it at
@@ -73,7 +75,7 @@ The app reuses desktop code or ports it closely:
   Settings → Account shows when the last sync ran and how many records it
   received and sent.
 - Address bar: 90% wide, shows the favicon (green/red lock) and title on the
-  left; its buttons dip when pressed, and holding "+" names it. Tap it
+  left; its buttons all dip and ripple the same way when pressed, and holding "+" names it. Tap it
   for the URL and a copy-link button, docked above the keyboard. Swipe it to
   slide to the previous or next tab (the title slides along), flick up for a
   new tab. Hold the sidebar button for recent tabs. Find in page is the bar
