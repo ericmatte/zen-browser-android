@@ -21,6 +21,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -100,6 +101,15 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 val PrivateTint = Color(0xFF17171A)
+
+/** The bar and what opens from it in private mode: pitch black, where the normal dark bar is grey. */
+val PrivateBar = Color.Black
+
+/** The disc under the private icon in the bar, the one spot of colour that names the mode. */
+val PrivatePurple = Color(0xFF7A4FE0)
+
+/** Keeps a black menu's edge visible over a black page. */
+val PrivateRim = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.16f))
 val BarHeight = 52.dp
 val BarMargin = 8.dp
 
@@ -249,7 +259,7 @@ fun BrowserScreen(vm: BrowserViewModel, dark: Boolean) {
                     swipe = swipe,
                     menu = menu,
                     landscape = landscape,
-                    edgeColor = statusColor,
+                    edgeColor = if (vm.privateMode) PrivateBar else statusColor,
                     modifier = Modifier,
                 )
                 val besideBar = Modifier.windowInsetsPadding(SideBarInsets).padding(start = BarHeight + 8.dp)
@@ -624,6 +634,7 @@ fun Color.toArgbInt(): Int = android.graphics.Color.argb(
 /** The colour at the top edge of the glass bar, shared by panels that join it. */
 @Composable
 fun glassTopColor(tint: Color?): Color {
+    if (tint == PrivateBar) return tint
     val base = tint ?: MaterialTheme.colorScheme.surface
     return lerp(base, Color.White, if (base.isLight()) 0.4f else 0.06f)
 }
@@ -639,8 +650,10 @@ fun GlassSurface(
 ) {
     val dark = !MaterialTheme.colorScheme.surface.isLight()
     val base = tint ?: MaterialTheme.colorScheme.surface
-    val top = 0.92f + 0.08f * solidity
-    val bottom = 0.86f + 0.14f * solidity
+    // Black stays black: no page showing through.
+    val opacity = if (tint == PrivateBar) 1f else solidity
+    val top = 0.92f + 0.08f * opacity
+    val bottom = 0.86f + 0.14f * opacity
     val fill = Brush.verticalGradient(listOf(glassTopColor(tint).copy(alpha = top), base.copy(alpha = bottom)))
     val rim = Brush.verticalGradient(
         listOf(Color.White.copy(alpha = if (dark) 0.22f else 0.7f), Color.White.copy(alpha = if (dark) 0.04f else 0.15f))

@@ -130,6 +130,8 @@ The app reuses desktop code or ports it closely:
   cookie-banner refusal work in private tabs too.
 - Private mode is only left with "Back to spaces": closing its search or its
   last tab stays there. The keyboard is asked not to learn from what is typed.
+- In private mode the bar and its menus are pitch black, with the private icon
+  on a purple disc, so it never passes for the normal dark bar.
 - Private tabs: near-black, sidebar on the right (tabs at the bottom, like
   spaces), never synced, no history. Swipe a private tab left to close it at
   once (red trail and trash icon, like the spaces sidebar).

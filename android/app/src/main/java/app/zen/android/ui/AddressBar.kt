@@ -84,6 +84,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -286,7 +287,7 @@ private fun AddressBar(
             .fillMaxWidth(1f - 2 * BarSideInset * (1f - dock))
             .height(lerp(BarHeight, EditBarHeight, dock)),
         shape = RoundedCornerShape(topStart = topCorner, topEnd = topCorner, bottomStart = bottomCorner, bottomEnd = bottomCorner),
-        tint = if (vm.privateMode) PrivateTint else null,
+        tint = if (vm.privateMode) PrivateBar else null,
         solidity = dock,
     ) {
         if (!editing && !finding) LoadLine(vm.loading, vm.progress, accent, Modifier.align(Alignment.BottomCenter))
@@ -548,7 +549,7 @@ private fun SidebarButton(vm: BrowserViewModel, onSidebar: () -> Unit, recents: 
     val tint = if (vm.privateMode) Color.White else MaterialTheme.colorScheme.onSurface
     Box(
         Modifier
-            .size(BarButtonWidth, 48.dp)
+            .size(sidebarButtonWidth(vm.privateMode), 48.dp)
             .barPress()
             .clip(RoundedCornerShape(24.dp))
             .onGloballyPositioned { origin = it.positionInRoot() }
@@ -584,6 +585,7 @@ private fun SidebarButton(vm: BrowserViewModel, onSidebar: () -> Unit, recents: 
             },
         contentAlignment = Alignment.Center,
     ) {
+        if (vm.privateMode) Box(Modifier.size(36.dp).background(PrivatePurple, CircleShape))
         Icon(
             zenIcon(if (vm.privateMode) "privateBrowsing" else "sidebar"),
             if (vm.privateMode) "Private tabs" else "Spaces",
@@ -626,7 +628,7 @@ class RecentsMenu {
 private val SitePopoverWidth = 290.dp
 
 /** The bar's favicon centre from its start: the sidebar button, then half the 22dp icon. */
-private val FaviconCentre get() = BarButtonWidth + 11.dp
+private fun faviconCentre(privateMode: Boolean) = sidebarButtonWidth(privateMode) + 11.dp
 
 /** Start tails count from the bottom; a distance past the top pins the tail to the popover's top, beside the strip's favicon. */
 private val SiteTailAtTop = 4000.dp
@@ -732,11 +734,12 @@ fun SitePopover(vm: BrowserViewModel, landscape: Boolean, modifier: Modifier) {
         enter = scaleIn(spring(dampingRatio = 0.8f, stiffness = 1000f), initialScale = 0.7f, transformOrigin = TransformOrigin(0.15f, 1f)) + fadeIn(tween(80)),
         exit = scaleOut(tween(90), targetScale = 0.85f, transformOrigin = TransformOrigin(0.15f, 1f)) + fadeOut(tween(90)),
     ) {
-        val bubble = if (landscape) BubbleShape(TailSide.Start, SiteTailAtTop) else BubbleShape(TailSide.Bottom, SitePopoverWidth - FaviconCentre)
+        val bubble = if (landscape) BubbleShape(TailSide.Start, SiteTailAtTop) else BubbleShape(TailSide.Bottom, SitePopoverWidth - faviconCentre(vm.privateMode))
         Surface(
             Modifier.width(SitePopoverWidth),
             shape = bubble,
-            color = if (vm.privateMode) PrivateTint else MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = if (vm.privateMode) PrivateBar else MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = if (vm.privateMode) PrivateRim else null,
             contentColor = if (vm.privateMode) Color.White else MaterialTheme.colorScheme.onSurface,
             shadowElevation = 14.dp,
         ) {
@@ -893,6 +896,9 @@ val BarIconSize = 18.dp
 /** Bar buttons keep a 48dp-tall touch target but sit closer together than Material's 48dp squares. */
 private val BarButtonWidth = 46.dp
 
+/** As wide as the bar is tall in private mode, so the icon's purple disc sits evenly in the bar's round end. */
+private fun sidebarButtonWidth(privateMode: Boolean) = if (privateMode) BarHeight else BarButtonWidth
+
 /** The landscape strip's "⋮" centre, above the menu's bottom (strip padding 4dp + half a button, minus the menu's 8dp lift). */
 private val MenuTailFromBottom = 20.dp
 
@@ -992,7 +998,8 @@ fun BarMenu(vm: BrowserViewModel, menu: BarMenuState, landscape: Boolean, modifi
         Surface(
             Modifier.width(250.dp),
             shape = bubble,
-            color = if (vm.privateMode) PrivateTint else MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = if (vm.privateMode) PrivateBar else MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = if (vm.privateMode) PrivateRim else null,
             contentColor = if (vm.privateMode) Color.White else MaterialTheme.colorScheme.onSurface,
             shadowElevation = 14.dp,
         ) {
@@ -1072,7 +1079,7 @@ private fun SuggestionsPanel(vm: BrowserViewModel, inNewTab: Boolean, dock: Floa
     // The panel runs on behind the bar, in the bar's own colour, so the two read as one sheet.
     Surface(
         Modifier.fillMaxSize(),
-        color = glassTopColor(if (vm.privateMode) PrivateTint else null),
+        color = glassTopColor(if (vm.privateMode) PrivateBar else null),
         contentColor = if (vm.privateMode) Color.White else MaterialTheme.colorScheme.onSurface,
     ) {
         // The list ends right above the bar, which is still on its way down to the keyboard at first.
