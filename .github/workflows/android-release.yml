@@ -1,0 +1,131 @@
+name: Android release
+
+on:
+  push:
+    branches: [android-app]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-release.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+env:
+  EXPECTED_CERT_SHA256: 3831d47b98033c02a16bacef73d9f6b5461b5a49510d94fdda015f7c2d1db3ab
+  BUILD_TOOLS: "36.0.0"
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          if [ -z "$version" ]; then
+            echo "::error::versionName not found in app/build.gradle.kts"
+            exit 1
+          fi
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            release=false
+          else
+            release=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "Version $version, release: $release"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          log-accepted-android-sdk-licenses: false
+          packages: >-
+            platform-tools
+            platforms;android-37.2
+            build-tools;36.0.0
+            ndk;30.0.16248370
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Test
+        if: steps.version.outputs.release == 'false'
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Restore signing key
+        if: steps.version.outputs.release == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is missing"
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/zen-release.jks"
+          {
+            printf 'storeFile=%s\n' "$RUNNER_TEMP/zen-release.jks"
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Test and build release
+        if: steps.version.outputs.release == 'true'
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease
+
+      - name: Check signing certificate
+        if: steps.version.outputs.release == 'true'
+        run: |
+          apk=app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          apksigner="$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner"
+          "$apksigner" verify "$apk"
+          actual=$("$apksigner" verify --print-certs "$apk" | sed -nE 's/^Signer #1 certificate SHA-256 digest: ([0-9a-f]+)$/\1/p')
+          signers=$("$apksigner" verify --print-certs "$apk" | grep -c 'certificate SHA-256 digest' || true)
+          if [ "$signers" != "1" ] || [ "$actual" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::APK is signed with $actual ($signers signers), expected $EXPECTED_CERT_SHA256"
+            exit 1
+          fi
+          echo "Certificate SHA-256 matches"
+
+      - name: Publish release
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ ! -s RELEASE_NOTES.md ]; then
+            echo "::error::android/RELEASE_NOTES.md is missing or empty"
+            exit 1
+          fi
+          asset="$RUNNER_TEMP/zen-android-$VERSION-arm64.apk"
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "$asset"
+          gh release create "v$VERSION" "$asset" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Zen Android $VERSION" \
+            --notes-file RELEASE_NOTES.md
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/zen-release.jks"

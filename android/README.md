@@ -162,12 +162,17 @@ The APKs are in `app/build/outputs/apk/release/`. Release signing reads
 to the debug key. Every release must use the same key, or Android refuses
 to update the installed app.
 
-Publish a release (Obtainium and the in-app check read these). Only the
-newest APK is kept in `~/Documents/Projects/zen/release/`; older GitHub
-Releases stay for rollbacks. Each release also takes the newest stable
-GeckoView (see `CLAUDE.md`).
+Publish a release (Obtainium and the in-app check read these): bump
+`versionCode` and `versionName` in `app/build.gradle.kts`, write
+`RELEASE_NOTES.md`, then push to `android-app`. The `Android release`
+workflow tests, builds, signs, checks the certificate and publishes
+`vX.Y.Z` with its APK. Older GitHub Releases stay for rollbacks. Each
+release also takes the newest stable GeckoView (see `CLAUDE.md`).
+
+Manual fallback, when the workflow cannot run (needs `keystore.properties`):
 
 ```sh
+./gradlew :app:testDebugUnitTest :app:assembleRelease
 gh release create vX.Y.Z ~/Documents/Projects/zen/release/zen-android-X.Y.Z-arm64.apk \
-  --repo ericmatte/zen-browser-android --title "Zen Android X.Y.Z" --notes "…"
+  --repo ericmatte/zen-browser-android --title "Zen Android X.Y.Z" --notes-file RELEASE_NOTES.md
 ```
