@@ -39,7 +39,12 @@ interface TabEvents {
     fun onCanGoForward(tabId: String, canGoForward: Boolean) {}
     fun onScroll(tabId: String, scrollY: Int)
     fun onProgress(tabId: String, progress: Int)
-    fun onOpenInNewTab(fromTabId: String, url: String)
+    /** A page opens a window (a link to a new tab, a sign-in popup): returns the id of the tab that will hold it. */
+    fun onPopup(fromTabId: String, url: String): String
+    /** The window from [onPopup] is open and can be shown. */
+    fun onPopupReady(tabId: String)
+    /** The window closed itself, as sign-in popups do once they have reported back to [openerId]. */
+    fun onPopupClosed(tabId: String, openerId: String)
     fun onContextMenu(tabId: String, element: GeckoSession.ContentDelegate.ContextElement) {}
     fun onFullScreen(tabId: String, fullScreen: Boolean) {}
     fun onDownload(tabId: String, response: WebResponse) {}
@@ -267,6 +272,7 @@ class TabSessions(
     private val crashedAt = mutableMapOf<String, Long>()
     private val live = LinkedHashMap<String, GeckoSession>(16, 0.75f, true)
     private val desktopMode = mutableSetOf<String>()
+    private val popups = Popups()
     private var active: String? = null
 
     fun obtain(tabId: String, url: String): GeckoSession {
@@ -286,6 +292,7 @@ class TabSessions(
 
     fun close(tabId: String) {
         desktopMode.remove(tabId)
+        popups.closed(tabId)
         live.remove(tabId)?.close()
         if (loads.reset(tabId)) events.onLoadingChange(tabId, false)
     }
@@ -355,7 +362,7 @@ class TabSessions(
     private fun trim(keep: String) {
         while (live.count { !isPrivateTab(it.key) } > maxLive) {
             // The page on screen is never the one evicted, even when background tabs were touched after it.
-            val eldest = live.keys.firstOrNull { it != keep && it != active && !isPrivateTab(it) } ?: return
+            val eldest = popups.evictable(live.keys, setOfNotNull(keep, active)) ?: return
             close(eldest)
         }
     }
@@ -379,7 +386,31 @@ class TabSessions(
         }
     }
 
-    private fun create(tabId: String): GeckoSession {
+    /**
+     * Gives the page's new window its own session, opened by Gecko itself: that is what links the two
+     * pages, so a sign-in window can hand its result back.
+     */
+    private fun openPopup(fromTabId: String, uri: String): GeckoResult<GeckoSession> {
+        val tabId = events.onPopup(fromTabId, uri)
+        val popup = create(tabId, open = false)
+        if (fromTabId in desktopMode) {
+            desktopMode += tabId
+            popup.settings.userAgentMode = GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+            popup.settings.viewportMode = GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+        }
+        live[tabId] = popup
+        popups.opened(tabId, by = fromTabId)
+        trim(keep = tabId)
+        val result = GeckoResult<GeckoSession>()
+        // Gecko only takes a session that is still closed, so the tab is shown once Gecko has opened it.
+        main.post {
+            result.complete(popup)
+            main.post { if (live[tabId] === popup) events.onPopupReady(tabId) }
+        }
+        return result
+    }
+
+    private fun create(tabId: String, open: Boolean = true): GeckoSession {
         val session = GeckoSession(
             GeckoSessionSettings.Builder()
                 .usePrivateMode(isPrivateTab(tabId))
@@ -415,10 +446,7 @@ class TabSessions(
                 return null
             }
 
-            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
-                events.onOpenInNewTab(tabId, uri)
-                return null
-            }
+            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? = openPopup(tabId, uri)
         }
         session.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onFirstContentfulPaint(session: GeckoSession) = scheduleLoadEnd(tabId, painted = true)
@@ -442,6 +470,10 @@ class TabSessions(
             }
 
             override fun onKill(session: GeckoSession) = lose(tabId, session)
+
+            override fun onCloseRequest(session: GeckoSession) {
+                popups.openerOf(tabId)?.let { events.onPopupClosed(tabId, it) }
+            }
         }
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onProgressChange(session: GeckoSession, progress: Int) {
@@ -498,7 +530,7 @@ class TabSessions(
         }
         prompts?.let { session.promptDelegate = it }
         permissions?.let { session.permissionDelegate = it }
-        session.open(Gecko.runtime(context))
+        if (open) session.open(Gecko.runtime(context))
         return session
     }
 

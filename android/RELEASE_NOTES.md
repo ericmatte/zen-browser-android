@@ -1,2 +1,1 @@
-- Private search: the magnifier sits on the same purple disc as the private icon.
-- Private search: a large faint private icon fills the empty space and fades out when suggestions arrive.
+- Sign-in windows work: "Sign in with Google" and similar popups now report back to the page that opened them, close on their own, and return to that page instead of staying blank.

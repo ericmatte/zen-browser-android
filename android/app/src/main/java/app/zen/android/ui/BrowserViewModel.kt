@@ -90,6 +90,11 @@ import org.mozilla.geckoview.WebResponse
 
 const val SCRATCH_TAB = "__scratch__"
 
+/** A window opened from the scratch tab: both have to live side by side for a sign-in to come back. */
+const val SCRATCH_POPUP = "__scratch_popup__"
+
+private fun isScratch(tabId: String) = tabId == SCRATCH_TAB || tabId == SCRATCH_POPUP
+
 /** No page is shown: the launch search, or private mode waiting for the user to pick a tab. */
 const val NO_TAB = ""
 
@@ -106,7 +111,7 @@ const val ESSENTIAL_PREFIX = "ess:"
 const val MAX_ESSENTIALS = 12
 
 private fun isLocalOnly(tabId: String) =
-    tabId == SCRATCH_TAB || tabId == LOGIN_TAB || tabId.endsWith(GLANCE_TAB) || isPrivateTab(tabId) || tabId.startsWith(ESSENTIAL_PREFIX)
+    isScratch(tabId) || tabId == LOGIN_TAB || tabId.endsWith(GLANCE_TAB) || isPrivateTab(tabId) || tabId.startsWith(ESSENTIAL_PREFIX)
 
 /** The bottom notice after an archive, a clear or a pin: what happened, to which tabs, and how to take it back. */
 class UndoNotice(val action: String, val tabs: List<TabItem>, val undo: () -> Unit, val expire: () -> Unit = {})
@@ -137,7 +142,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     private var saveVisits: Job? = null
     private val auth = FxaAuth()
     private val sessions = TabSessions(app, this, requests, requests, keepsState = { id ->
-        !isPrivateTab(id) && id != SCRATCH_TAB && id != LOGIN_TAB && !id.endsWith(GLANCE_TAB)
+        !isPrivateTab(id) && !isScratch(id) && id != LOGIN_TAB && !id.endsWith(GLANCE_TAB)
     })
 
     private val localTabs = MutableStateFlow(LocalTabs.decode(settings.string("localTabs")))
@@ -1400,8 +1405,41 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         if (tabId == activeTab) this.secure = secure
     }
 
-    override fun onOpenInNewTab(fromTabId: String, url: String) {
-        if (isPrivateTab(fromTabId)) newPrivateTab(url) else newTab(url)
+    override fun onPopup(fromTabId: String, url: String): String {
+        if (isPrivateTab(fromTabId)) {
+            val tab = TabItem(PRIVATE_PREFIX + UUID.randomUUID(), url, UrlInput.display(url), false)
+            addPrivateTab(tab)
+            return tab.id
+        }
+        if (activeSpace == null) {
+            val id = if (fromTabId == SCRATCH_TAB) SCRATCH_POPUP else SCRATCH_TAB
+            forget(id)
+            return id
+        }
+        val id = SpacesState.newTabId()
+        setLocalTabs(localTabs.value + TabItem(id, url, UrlInput.display(url), pinned = false))
+        return id
+    }
+
+    override fun onPopupReady(tabId: String) {
+        // A page left behind in the other mode does not pull the person back to it.
+        if (isPrivateTab(tabId) != privateMode) return
+        // The preview would cover the window it opened; its page stays alive and comes back with onPopupClosed.
+        glance = null
+        selectTab(tabId, knownTab(tabId)?.url.orEmpty())
+    }
+
+    override fun onPopupClosed(tabId: String, openerId: String) {
+        // A window the person has since pinned is theirs to close.
+        if (!isScratch(tabId) && !isPrivateTab(tabId) && !isLocalTab(tabId)) return
+        if (tabId == activeTab) {
+            if (openerId.endsWith(GLANCE_TAB)) {
+                glance = sessions.peek(openerId)
+            } else if (sessions.peek(openerId) != null) {
+                selectTab(openerId, urls[openerId].orEmpty())
+            }
+        }
+        closeTab(tabId)
     }
 
     override fun onContextMenu(tabId: String, element: ContextElement) {

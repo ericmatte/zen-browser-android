@@ -147,6 +147,8 @@ The app reuses desktop code or ports it closely:
   right, where the next tab is.
 - Pull a page down from its top to reload (only where Gecko allows overscroll,
   like Firefox for Android).
+- Sign-in popups ("Sign in with Google") stay linked to the page that opened
+  them, then close and return to it.
 - Glance, link menu, find in page, desktop site, downloads, file uploads,
   site permissions, full-screen video, default-browser setting.
 
