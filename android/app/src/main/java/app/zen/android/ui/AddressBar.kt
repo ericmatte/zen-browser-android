@@ -296,7 +296,11 @@ private fun AddressBar(
                 FindContent(vm)
             } else if (editing) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(zenIcon("search-glass"), null, Modifier.size(18.dp), tint = onSurface.copy(alpha = 0.7f))
+                    if (vm.privateMode) {
+                        PrivateDisc("search-glass", null)
+                    } else {
+                        Icon(zenIcon("search-glass"), null, Modifier.size(18.dp), tint = onSurface.copy(alpha = 0.7f))
+                    }
                 }
                 LaunchedEffect(searching) {
                     field = if (searching) TextFieldValue("") else TextFieldValue(vm.url, TextRange(0, vm.url.length))
@@ -546,7 +550,6 @@ private fun SiteIdentity(url: String, secure: Boolean, modifier: Modifier = Modi
 private fun SidebarButton(vm: BrowserViewModel, onSidebar: () -> Unit, recents: RecentsMenu) {
     val haptics = LocalHapticFeedback.current
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val tint = if (vm.privateMode) Color.White else MaterialTheme.colorScheme.onSurface
     Box(
         Modifier
             .size(sidebarButtonWidth(vm.privateMode), 48.dp)
@@ -585,13 +588,19 @@ private fun SidebarButton(vm: BrowserViewModel, onSidebar: () -> Unit, recents: 
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (vm.privateMode) Box(Modifier.size(36.dp).background(PrivatePurple, CircleShape))
-        Icon(
-            zenIcon(if (vm.privateMode) "privateBrowsing" else "sidebar"),
-            if (vm.privateMode) "Private tabs" else "Spaces",
-            Modifier.size(20.dp),
-            tint = tint,
-        )
+        if (vm.privateMode) {
+            PrivateDisc("privateBrowsing", "Private tabs")
+        } else {
+            Icon(zenIcon("sidebar"), "Spaces", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** Private mode's mark in the bar: a white glyph on a purple disc, so the black bar never passes for the normal one. */
+@Composable
+fun PrivateDisc(icon: String, description: String?) {
+    Box(Modifier.size(36.dp).background(PrivatePurple, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(zenIcon(icon), description, Modifier.size(20.dp), tint = Color.White)
     }
 }
 
@@ -1090,7 +1099,14 @@ private fun SuggestionsPanel(vm: BrowserViewModel, inNewTab: Boolean, dock: Floa
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(bottom = barSpace),
             contentAlignment = Alignment.BottomCenter,
         ) {
-        if (vm.privateMode && inNewTab && vm.suggestions.isEmpty()) PrivateLabel(Modifier.padding(bottom = 18.dp))
+        AnimatedVisibility(
+            visible = vm.privateMode && inNewTab && vm.suggestions.isEmpty(),
+            modifier = Modifier.align(Alignment.Center),
+            enter = fadeIn(tween(300)) + scaleIn(tween(300), initialScale = 0.92f),
+            exit = fadeOut(tween(250)) + scaleOut(tween(250), targetScale = 0.92f),
+        ) {
+            PrivateWatermark()
+        }
         Column(Modifier.closesReveal(reveal).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(vertical = 6.dp)) {
             vm.suggestions.asReversed().forEach { suggestion ->
                 key(suggestion.dismissKey) {
@@ -1110,6 +1126,15 @@ private fun SuggestionsPanel(vm: BrowserViewModel, inNewTab: Boolean, dock: Floa
             }
         }
         }
+    }
+}
+
+/** A large private glyph pressed into the empty search: a faint highlight above a dim body reads as embossed. */
+@Composable
+private fun PrivateWatermark() {
+    Box {
+        Icon(zenIcon("privateBrowsing"), null, Modifier.size(160.dp).offset(y = (-1.5).dp), tint = Color.White.copy(alpha = 0.05f))
+        Icon(zenIcon("privateBrowsing"), null, Modifier.size(160.dp), tint = Color.White.copy(alpha = 0.08f))
     }
 }
 

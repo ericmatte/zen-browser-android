@@ -131,12 +131,15 @@ The app reuses desktop code or ports it closely:
 - Private mode is only left with "Back to spaces": closing its search or its
   last tab stays there. The keyboard is asked not to learn from what is typed.
 - In private mode the bar and its menus are pitch black, with the private icon
-  on a purple disc, so it never passes for the normal dark bar.
+  on a purple disc, so it never passes for the normal dark bar. Its search
+  wears the same disc around the magnifier; while nothing is suggested, a
+  large faint private icon fills the empty space, and it fades out as
+  suggestions arrive.
 - Private tabs: near-black, sidebar on the right (tabs at the bottom, like
   spaces), never synced, no history. Swipe a private tab left to close it at
   once (red trail and trash icon, like the spaces sidebar).
   Google shows its own dark theme. Entering private mode with no tab opens the
-  search (the Private label sits just above it); otherwise the private
+  search; otherwise the private
   sidebar lets you pick. Launcher shortcut
   "New private tab". In private mode the link menu has no Glance, and "Open in
   new private tab" opens it right after the current tab, newest nearest: the

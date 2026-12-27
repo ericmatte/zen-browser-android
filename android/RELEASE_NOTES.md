@@ -1,5 +1,2 @@
-- GeckoView 162.
-- Private mode: the bar is pitch black with its icon on a purple disc, the keyboard goes incognito, and closing its search or last tab stays in private mode.
-- Swipe sideways between History and Downloads; a Downloads button sits next to History in the sidebar.
-- Search suggestions cover the whole screen, even when empty.
-- Every bar button shares one press effect; the menu dots stand upright.
+- Private search: the magnifier sits on the same purple disc as the private icon.
+- Private search: a large faint private icon fills the empty space and fades out when suggestions arrive.
