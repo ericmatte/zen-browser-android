@@ -29,6 +29,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,7 +79,7 @@ fun BoxScope.Overlays(vm: BrowserViewModel, dark: Boolean, linkMenu: SlideSelect
     vm.loginSession?.let { login ->
         BackHandler { vm.cancelLogin() }
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().aboveKeyboard()) {
                 Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = vm::cancelLogin) { Icon(zenIcon("close"), "Cancel sign-in", Modifier.size(18.dp)) }
                     Text("Sign in to sync with Zen", style = MaterialTheme.typography.titleMedium)
@@ -117,6 +121,11 @@ fun BoxScope.Overlays(vm: BrowserViewModel, dark: Boolean, linkMenu: SlideSelect
     UndoBar(vm, Modifier.align(Alignment.BottomCenter))
 }
 
+/** Ends a page above the keyboard, in one step, so Gecko can bring the text field being typed in into view. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Modifier.aboveKeyboard() = windowInsetsPadding(WindowInsets.imeAnimationTarget)
+
 @Composable
 fun SessionView(session: GeckoSession, modifier: Modifier, texture: Boolean = false) {
     AndroidView(
@@ -152,7 +161,7 @@ private fun GlanceOverlay(vm: BrowserViewModel, session: GeckoSession) {
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.closeGlance() },
     ) {
         AnimatedVisibility(shown, enter = scaleIn(initialScale = 0.9f) + fadeIn(), exit = scaleOut() + fadeOut()) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 12.dp)) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().aboveKeyboard().padding(horizontal = 10.dp, vertical = 12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 6.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

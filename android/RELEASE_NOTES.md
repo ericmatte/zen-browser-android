@@ -1,1 +1,2 @@
-- Sign-in windows work: "Sign in with Google" and similar popups now report back to the page that opened them, close on their own, and return to that page instead of staying blank.
+- Back on a tab that a link opened closes it and returns to the page it came from, instead of showing the home search.
+- Typing in a field near the bottom of a page: the page now ends above the keyboard, so the field scrolls into view. Also in Glance and the sync sign-in.

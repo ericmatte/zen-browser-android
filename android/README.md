@@ -149,6 +149,9 @@ The app reuses desktop code or ports it closely:
   like Firefox for Android).
 - Sign-in popups ("Sign in with Google") stay linked to the page that opened
   them, then close and return to it.
+- Back on a tab that a page opened, once it has no history left, closes it and
+  returns to that page.
+- The page ends above the keyboard, so the field being typed in stays in view.
 - Glance, link menu, find in page, desktop site, downloads, file uploads,
   site permissions, full-screen video, default-browser setting.
 

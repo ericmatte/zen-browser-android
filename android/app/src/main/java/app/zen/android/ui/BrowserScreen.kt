@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -144,7 +145,7 @@ fun BrowserScreen(vm: BrowserViewModel, dark: Boolean) {
     LaunchedEffect(drawerOnRight) { if (!drawer.isOpen) drawer.snapSide(drawerOnRight) }
 
     // Only claim "back" when the page has history, so Android 14's predictive back-to-home still plays otherwise.
-    BackHandler(!vm.canGoBack && vm.hasPage && !vm.launcherOpen) { vm.openHomeFromBack() }
+    BackHandler(!vm.canGoBack && vm.hasPage && !vm.launcherOpen) { if (!vm.backToOpener()) vm.openHomeFromBack() }
     BackHandler(vm.canGoBack) { vm.goBack() }
     BackHandler(drawer.isOpen) { drawer.close() }
     BackHandler(editing) { editing = false }
@@ -529,11 +530,16 @@ private fun PageView(vm: BrowserViewModel, sampleColor: Boolean, landscape: Bool
     val barSpace = if (landscape) 0 else with(density) { (BarHeight + BarMargin + barBottomMargin()).roundToPx() } + navBar
     val keyboard = WindowInsets.isImeVisible
     val shown by animateFloatAsState(if (vm.chromeVisible && !vm.fullScreen && !keyboard) 1f else 0f, tween(220), label = "chrome")
+    // The window draws behind the keyboard, so the page has to end above it for Gecko to scroll its text field into
+    // view. It takes its final size at once: following the animation would lay the page out again on every frame.
+    val keyboardHeight = WindowInsets.imeAnimationTarget.getBottom(density)
+    // The bar's own keyboard leaves the page alone.
+    val covered = remember(keyboardHeight, geckoView) { if (geckoView?.hasFocus() == true) keyboardHeight else 0 }
 
     val pull = remember { PullState() }
     Box(modifier.pullToRefresh(pull, { !vm.fullScreen && geckoView?.canPull == true }, vm::refresh)) {
         AndroidView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(bottom = with(density) { covered.toDp() }),
             factory = { context ->
                 PullAwareGeckoView(context).apply {
                     // Lets Android autofill services (1Password, Bitwarden, Google…) read and fill login forms.

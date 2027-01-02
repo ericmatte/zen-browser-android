@@ -274,6 +274,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     private val urls = mutableStateMapOf<String, String>()
     private val backHistory = mutableMapOf<String, Boolean>()
     private val forwardHistory = mutableMapOf<String, Boolean>()
+
+    /** The page whose link or script opened each tab, which is where back returns once the tab has no history left. */
+    private val openedFrom = mutableMapOf<String, String>()
     private var lastScrollY = 0
     private val scrollOffsets = mutableMapOf<String, Int>()
     private var scrollSettle: Job? = null
@@ -870,6 +873,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         backHistory.remove(tabId)
         scrollOffsets.remove(tabId)
         forwardHistory.remove(tabId)
+        openedFrom.remove(tabId)
     }
 
     private fun closeTabs(ids: List<String>, keepState: Boolean = false) {
@@ -1405,7 +1409,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         if (tabId == activeTab) this.secure = secure
     }
 
-    override fun onPopup(fromTabId: String, url: String): String {
+    override fun onPopup(fromTabId: String, url: String): String = popupTab(fromTabId, url).also { openedFrom[it] = fromTabId }
+
+    private fun popupTab(fromTabId: String, url: String): String {
         if (isPrivateTab(fromTabId)) {
             val tab = TabItem(PRIVATE_PREFIX + UUID.randomUUID(), url, UrlInput.display(url), false)
             addPrivateTab(tab)
@@ -1430,16 +1436,31 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
     }
 
     override fun onPopupClosed(tabId: String, openerId: String) {
-        // A window the person has since pinned is theirs to close.
-        if (!isScratch(tabId) && !isPrivateTab(tabId) && !isLocalTab(tabId)) return
-        if (tabId == activeTab) {
-            if (openerId.endsWith(GLANCE_TAB)) {
-                glance = sessions.peek(openerId)
-            } else if (sessions.peek(openerId) != null) {
-                selectTab(openerId, urls[openerId].orEmpty())
-            }
-        }
+        if (!isThrowaway(tabId)) return
+        if (tabId == activeTab) showOpener(openerId)
         closeTab(tabId)
+    }
+
+    /** A tab the person has since pinned is theirs to close. */
+    private fun isThrowaway(tabId: String) = isScratch(tabId) || isPrivateTab(tabId) || isLocalTab(tabId)
+
+    private fun showOpener(openerId: String): Boolean {
+        if (openerId.endsWith(GLANCE_TAB)) {
+            glance = sessions.peek(openerId) ?: return false
+            return true
+        }
+        val address = urls[openerId] ?: (knownTab(openerId) ?: openTab(openerId))?.url ?: return false
+        selectTab(openerId, address)
+        return true
+    }
+
+    /** Back on a tab a page opened, with no history left: the tab closes and that page returns. False when there is none. */
+    fun backToOpener(): Boolean {
+        val tabId = activeTab
+        val openerId = openedFrom[tabId] ?: return false
+        if (!isThrowaway(tabId) || !showOpener(openerId)) return false
+        closeTab(tabId)
+        return true
     }
 
     override fun onContextMenu(tabId: String, element: ContextElement) {
