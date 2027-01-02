@@ -52,6 +52,8 @@ interface TabEvents {
     fun onMediaPlaying(tabId: String, playing: Boolean) {}
     /** The phone turned sideways while this tab plays a video, even a silent one MediaSession ignores. */
     fun onVideoRotated(tabId: String) {}
+    /** The address this tab is pinned with, or null when it is not pinned. */
+    fun pinnedAddress(tabId: String): String? = null
     fun onSiteUsage(tabId: String, bytes: Long) {}
     /** Returns true when the navigation was consumed (e.g. the FxA OAuth redirect). */
     fun interceptNavigation(tabId: String, url: String): Boolean = false
@@ -522,6 +524,7 @@ class TabSessions(
                         "videoRotated" -> events.onVideoRotated(tabId)
                         "siteUsage" -> events.onSiteUsage(tabId, json.optLong("bytes"))
                         // Answers travel as plain values: GeckoView cannot pass a JSONObject back to the page.
+                        "pinnedAddress" -> return GeckoResult.fromValue(events.pinnedAddress(tabId).orEmpty())
                         "cookieBanners" -> return GeckoResult.fromValue(Gecko.rejectCookieBanners)
                     }
                     return GeckoResult.fromValue(true)

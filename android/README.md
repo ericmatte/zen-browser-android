@@ -60,8 +60,10 @@ The app reuses desktop code or ports it closely:
   data", which shows the space the site uses and updates once cleared. A site asking for location, notifications… asks in that same panel,
   above the bar, without blocking the page; the answer (camera and
   microphone too) is remembered for the site.
-- A pinned tab keeps the address it was pinned with, like desktop: browsing
-  inside it is never synced. Its sidebar row then shows the pinned icon, a
+- A pinned tab keeps the address it was pinned with, like desktop. A
+  link or a typed address that leads elsewhere opens in a new temporary tab, and
+  back returns to the pin. Forms, and web apps that move around by themselves,
+  stay in the pinned tab without syncing; its sidebar row then shows the pinned icon, a
   slash, and the page shown now; tap left of the slash to go back.
 - Essentials are local to the phone (never synced) and hold up to 12 tabs.
 - Only pinned tabs, folders and spaces sync. Temporary (unpinned) tabs stay

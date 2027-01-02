@@ -1,2 +1,1 @@
-- Back on a tab that a link opened closes it and returns to the page it came from, instead of showing the home search.
-- Typing in a field near the bottom of a page: the page now ends above the keyboard, so the field scrolls into view. Also in Glance and the sync sign-in.
+- Pinned tabs stay on their page: a link or a typed address that leads elsewhere opens in a new temporary tab, and back returns to the pinned tab. Forms and web apps that change pages by themselves still stay in the pinned tab.

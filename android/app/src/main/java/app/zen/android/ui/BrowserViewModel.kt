@@ -671,8 +671,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
         val target = UrlInput.resolve(input, settings.state.value.searchEngine)
         rememberSearch(input)
         if (!hasPage) return newTab(target)
-        session?.loadUri(target) ?: selectTab(activeTab, target)
         suggestions = emptyList()
+        val from = activeTab
+        if (pinnedAddress(from)?.let { PinnedChange.changed(it, target) } == true) {
+            newTab(target)
+            openedFrom[activeTab] = from
+            return
+        }
+        session?.loadUri(target) ?: selectTab(activeTab, target)
     }
 
     /** True for a short while after a reload: the bar swaps the favicon for a spinner even when the icon is known. */
@@ -1191,6 +1197,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app), TabEvents {
             message = "Site permissions reset"
         }
     }
+
+    /** A pinned tab stays on its page: links and typed addresses that lead elsewhere open in a temporary tab. */
+    override fun pinnedAddress(tabId: String): String? = repository.view.value.tab(tabId)?.takeIf { it.pinned }?.url
 
     /** What a pinned tab shows now, when it has browsed away from its pinned address. */
     fun pinnedDetour(tab: TabItem): TabItem? {
